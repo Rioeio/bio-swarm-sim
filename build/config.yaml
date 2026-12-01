@@ -1,0 +1,50 @@
+seed: 42
+world:
+  width: 200.0
+  height: 200.0
+  boundary: "toroidal"
+sim:
+  dt: 0.02
+  n_agents: 50
+  max_speed: 12.0
+  max_accel: 25.0
+  damping: 0.1
+  r_collision: 1.5
+neighbors:
+  r_interact: 18.0
+  r_desired: 12.0
+  method: "kdtree"
+flocking:
+  eps: 0.1
+  a: 5.0
+  b: 5.0
+  h: 0.2
+  c1_alpha: 1.5
+  c2_alpha: 0.8
+  c1_gamma: 0.5
+  c2_gamma: 0.5
+pheromone:
+  grid_w: 50
+  grid_h: 50
+  diffusion: 2.0
+  decay: 0.05
+  deposit_rate: 1.0
+  repulsion_gain: 18.0
+behaviors:
+  encircle_radius: 25.0
+  encircle_gain: 2.5
+  encircle_tangential_speed: 6.0
+  evade_radius: 30.0
+  evade_gain: 40.0
+  fountain_gain: 20.0
+  shelter_gain: 2.0
+  shelter_radius: 15.0
+  threat_detect_radius: 35.0
+  threat_clear_radius: 50.0
+  target_detect_radius: 60.0
+viz:
+  width_px: 1000
+  height_px: 700
+  fps: 60
+  headless: false
+  record_path: ""
