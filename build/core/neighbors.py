@@ -145,6 +145,50 @@ def _hash_query_pairs(
     return src, dst, dx_out, dy_out
 
 
+@njit(cache=True)
+def _expand_kdtree_pairs(
+    pairs: np.ndarray,
+    alive_idx: np.ndarray,
+    pos: np.ndarray,
+    w: float,
+    h: float,
+    toroidal: bool,
+    r_sq: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    m = pairs.shape[0]
+    src = np.empty(2 * m, dtype=np.int64)
+    dst = np.empty(2 * m, dtype=np.int64)
+    dx_out = np.empty(2 * m, dtype=np.float64)
+    dy_out = np.empty(2 * m, dtype=np.float64)
+
+    count = 0
+    for k in range(m):
+        u = alive_idx[pairs[k, 0]]
+        v = alive_idx[pairs[k, 1]]
+        dx = pos[v, 0] - pos[u, 0]
+        dy = pos[v, 1] - pos[u, 1]
+        if toroidal:
+            dx -= w * round(dx / w)
+            dy -= h * round(dy / h)
+        d2 = dx * dx + dy * dy
+        if 0.0 < d2 <= r_sq:
+            src[count] = u
+            dst[count] = v
+            dx_out[count] = dx
+            dy_out[count] = dy
+            count += 1
+
+    # Mirror (u->v) into (v->u) in second half
+    total = 2 * count
+    for k in range(count):
+        src[count + k] = dst[k]
+        dst[count + k] = src[k]
+        dx_out[count + k] = -dx_out[k]
+        dy_out[count + k] = -dy_out[k]
+
+    return src[:total], dst[:total], dx_out[:total], dy_out[:total]
+
+
 class NeighborIndex:
     def __init__(
         self,
@@ -216,20 +260,9 @@ class NeighborIndex:
                 empty_f = np.empty(0, dtype=np.float64)
                 return empty_i, empty_i.copy(), empty_f, empty_f.copy()
 
-            a = self.alive_idx[pairs[:, 0]]
-            b = self.alive_idx[pairs[:, 1]]
-            src = np.concatenate((a, b)).astype(np.int64)
-            dst = np.concatenate((b, a)).astype(np.int64)
-
-            dx = self.pos[dst, 0] - self.pos[src, 0]
-            dy = self.pos[dst, 1] - self.pos[src, 1]
-            if self._toroidal:
-                dx -= w * np.round(dx / w)
-                dy -= h * np.round(dy / h)
-
-            d2 = dx * dx + dy * dy
-            keep = (d2 > 0.0) & (d2 <= r * r)
-            return src[keep], dst[keep], dx[keep], dy[keep]
+            return _expand_kdtree_pairs(
+                pairs, self.alive_idx, self.pos, w, h, self._toroidal, float(r) * float(r)
+            )
 
         assert self._head is not None and self._nxt is not None
         return _hash_query_pairs(
@@ -281,6 +314,63 @@ class NeighborIndex:
             dy -= h * np.round(dy / h)
         d2 = dx * dx + dy * dy
         return self.alive_idx[(self.alive_idx != i) & (d2 > 0.0) & (d2 <= r * r)]
+
+    def query_knn(self, k: int, r_max: float | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Return directed edges (src, dst, dx, dy) for up to k nearest alive neighbors."""
+        n_alive = self.alive_idx.size
+        if n_alive < 2 or k <= 0:
+            empty_i = np.empty(0, dtype=np.int64)
+            empty_f = np.empty(0, dtype=np.float64)
+            return empty_i, empty_i.copy(), empty_f, empty_f.copy()
+
+        k_eff = min(int(k), n_alive - 1)
+        w, h = self.world_size
+        pts = self.pos[self.alive_idx].copy()
+        if self._toroidal:
+            pts[:, 0] %= w
+            pts[:, 1] %= h
+            tree = self._tree if self._tree is not None else cKDTree(pts, boxsize=self.world_size)
+        else:
+            tree = self._tree if self._tree is not None else cKDTree(pts)
+
+        upper = float(r_max) if r_max is not None else np.inf
+        dists, indices = tree.query(pts, k=k_eff + 1, distance_upper_bound=upper)
+        if k_eff + 1 == 1:
+            dists = dists[:, None]
+            indices = indices[:, None]
+
+        # Exclude self (column 0 or any matching index) and invalid/inf entries
+        src_list, dst_list = [], []
+        for row_idx in range(n_alive):
+            u = self.alive_idx[row_idx]
+            taken = 0
+            for col in range(indices.shape[1]):
+                nbr_local = int(indices[row_idx, col])
+                d = float(dists[row_idx, col])
+                if nbr_local >= n_alive or not math.isfinite(d):
+                    continue
+                v = self.alive_idx[nbr_local]
+                if v == u:
+                    continue
+                src_list.append(u)
+                dst_list.append(v)
+                taken += 1
+                if taken >= k_eff:
+                    break
+
+        if not src_list:
+            empty_i = np.empty(0, dtype=np.int64)
+            empty_f = np.empty(0, dtype=np.float64)
+            return empty_i, empty_i.copy(), empty_f, empty_f.copy()
+
+        src = np.asarray(src_list, dtype=np.int64)
+        dst = np.asarray(dst_list, dtype=np.int64)
+        dx = self.pos[dst, 0] - self.pos[src, 0]
+        dy = self.pos[dst, 1] - self.pos[src, 1]
+        if self._toroidal:
+            dx -= w * np.round(dx / w)
+            dy -= h * np.round(dy / h)
+        return src, dst, dx, dy
 
 
 def build_neighbor_index(

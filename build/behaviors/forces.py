@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 from core.config import SimConfig
 from core.flocking import compute_olfati_saber_force
 from core.neighbors import NeighborIndex
@@ -128,6 +129,7 @@ def compute_encircle_force(
     neighbors: NeighborIndex,
     cfg: SimConfig,
     mask: np.ndarray | None = None,
+    assignment: str = "hungarian",
 ) -> np.ndarray:
     active = _active_mask(state, mask)
     force = np.zeros((state.N, 2), dtype=np.float64)
@@ -139,35 +141,58 @@ def compute_encircle_force(
     rel = _displacement(state.target_pos[None, :], state.pos[idx], cfg)
     r = np.linalg.norm(rel, axis=1)
     angles = np.arctan2(rel[:, 1], rel[:, 0])
+    radius = cfg.behaviors.encircle_radius
+    v_tan = cfg.behaviors.encircle_tangential_speed
 
-    # Dynamic slot reassignment by current polar angle around target (no ID-based slots)
-    order = np.argsort(angles)
-    sorted_idx = idx[order]
-    sorted_angles = angles[order]
-    sorted_r = r[order]
-    sorted_rel = rel[order]
+    if assignment == "hungarian":
+        # Canonical polar pre-order ensures exact permutation equivariance even on cost ties
+        order = np.argsort(angles)
+        cand_idx = idx[order]
+        cand_rel = rel[order]
+        cand_r = r[order]
+        cand_angles = angles[order]
 
-    slot_offsets = (2.0 * math.pi / k_alive) * np.arange(k_alive, dtype=np.float64)
-    phase_diffs = sorted_angles - slot_offsets
-    phi0 = math.atan2(float(np.sum(np.sin(phase_diffs))), float(np.sum(np.cos(phase_diffs))))
-    target_angles = phi0 + slot_offsets
-    ang_err = (target_angles - sorted_angles + math.pi) % (2.0 * math.pi) - math.pi
+        slot_offsets = (2.0 * math.pi / k_alive) * np.arange(k_alive, dtype=np.float64)
+        phase_diffs = cand_angles - slot_offsets
+        phi0 = math.atan2(float(np.sum(np.sin(phase_diffs))), float(np.sum(np.cos(phase_diffs))))
+        slot_angles = phi0 + slot_offsets
+        slot_rel = np.column_stack((radius * np.cos(slot_angles), radius * np.sin(slot_angles)))
 
-    safe_r = np.maximum(sorted_r, 1e-6)
+        # Optimal 1-to-1 slot assignment via Hungarian algorithm
+        diff_mat = cand_rel[:, None, :] - slot_rel[None, :, :]
+        cost = np.sum(diff_mat * diff_mat, axis=2)
+        row_ind, col_ind = linear_sum_assignment(cost)
+        assigned_idx = cand_idx[row_ind]
+        assigned_rel = cand_rel[row_ind]
+        assigned_r = cand_r[row_ind]
+        assigned_angles = cand_angles[row_ind]
+        target_angles = slot_angles[col_ind]
+    else:
+        order = np.argsort(angles)
+        assigned_idx = idx[order]
+        assigned_angles = angles[order]
+        assigned_r = r[order]
+        assigned_rel = rel[order]
+        slot_offsets = (2.0 * math.pi / k_alive) * np.arange(k_alive, dtype=np.float64)
+        phase_diffs = assigned_angles - slot_offsets
+        phi0 = math.atan2(float(np.sum(np.sin(phase_diffs))), float(np.sum(np.cos(phase_diffs))))
+        target_angles = phi0 + slot_offsets
+
+    ang_err = (target_angles - assigned_angles + math.pi) % (2.0 * math.pi) - math.pi
+
+    safe_r = np.maximum(assigned_r, 1e-6)
     e_r = np.where(
-        sorted_r[:, None] > 1e-6,
-        sorted_rel / safe_r[:, None],
+        assigned_r[:, None] > 1e-6,
+        assigned_rel / safe_r[:, None],
         np.column_stack((np.cos(target_angles), np.sin(target_angles))),
     )
     e_t = np.column_stack((-e_r[:, 1], e_r[:, 0]))
 
-    radius = cfg.behaviors.encircle_radius
-    v_tan = cfg.behaviors.encircle_tangential_speed
-    radial_speed = 0.8 * (radius - sorted_r)
+    radial_speed = 0.8 * (radius - assigned_r)
     tangential_speed = v_tan + 0.6 * radius * ang_err
     v_des = state.target_vel[None, :] + radial_speed[:, None] * e_r + tangential_speed[:, None] * e_t
 
-    force[sorted_idx] = cfg.behaviors.encircle_gain * (v_des - state.vel[sorted_idx])
+    force[assigned_idx] = cfg.behaviors.encircle_gain * (v_des - state.vel[assigned_idx])
     force += _separation_force(state, neighbors, active, r_sep=2.5 * cfg.sim.r_collision, gain=15.0)
     force[~active] = 0.0
     return force

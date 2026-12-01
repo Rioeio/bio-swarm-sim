@@ -8,3 +8,4 @@ demo:
 
 plots:
 	python build/scripts/generate_tier1_plots.py
+	python build/scripts/generate_tier2_plots.py
