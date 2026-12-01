@@ -1,0 +1,17 @@
+{
+  "seed": 42,
+  "config_hash": "df88ae2e8594",
+  "steps": 240,
+  "n_agents": 50,
+  "time_to_encircle_s": null,
+  "final_metrics": {
+    "polarization": 0.08165149471821026,
+    "angular_momentum": 0.25943836103101836,
+    "algebraic_connectivity": 0.0,
+    "collision_count": 0,
+    "min_separation": 3.403110086865955,
+    "coverage_fraction": 0.202,
+    "lattice_energy": 10.744515516105128
+  },
+  "gif_path": "docs\\figures\\swarm_demo.gif"
+}

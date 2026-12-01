@@ -1,4 +1,6 @@
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+import hashlib
+import json
 from pathlib import Path
 import yaml
 
@@ -107,3 +109,10 @@ def load_config(path: str | Path) -> SimConfig:
         behaviors=BehaviorsConfig(**raw.get("behaviors", {})),
         viz=VizConfig(**raw.get("viz", {})),
     )
+
+
+def config_hash(cfg: SimConfig, length: int = 12) -> str:
+    """Return a deterministic SHA-256 hex digest of the canonical config."""
+    payload = json.dumps(asdict(cfg), sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return digest[:length] if length > 0 else digest

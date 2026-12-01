@@ -9,6 +9,7 @@ from core.config import (
     SimConfig,
     SimParams,
     WorldConfig,
+    config_hash,
 )
 from core.engine import SwarmEngine
 from core.flocking import (
@@ -25,7 +26,10 @@ from core.metrics import (
     compute_metrics,
     coverage_fraction,
     lattice_energy,
+    minimum_separation,
     polarization,
+    recovery_time_after_loss,
+    time_to_encircle,
 )
 from core.neighbors import build_neighbor_index
 from core.pheromone import PheromoneField
@@ -421,10 +425,35 @@ class TestMetrics:
             "angular_momentum",
             "algebraic_connectivity",
             "collision_count",
+            "min_separation",
             "coverage_fraction",
             "lattice_energy",
         }
         assert all(math.isfinite(float(v)) for v in m.values())
+
+    def test_minimum_separation_time_to_encircle_and_recovery(self):
+        pos = np.array([[1.0, 10.0], [19.5, 10.0], [50.0, 50.0]])
+        alive = np.array([True, True, False])
+        # Toroidal distance between (1,10) and (19.5,10) in width=20 is 1.5
+        assert minimum_separation(pos, alive, (20.0, 20.0), "toroidal") == pytest.approx(1.5, abs=1e-12)
+        assert minimum_separation(pos, np.array([True, False, False]), (20.0, 20.0), "walled") == float("inf")
+
+        times = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]
+        radii = [40.0, 30.0, 25.5, 24.8, 25.1, 25.0]
+        assert time_to_encircle(times, radii, target_radius=25.0, tol=1.0, hold_steps=3) == pytest.approx(1.0)
+
+        metric = [0.95, 0.94, 0.50, 0.72, 0.88, 0.91, 0.92]
+        m_times = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        rec = recovery_time_after_loss(m_times, metric, loss_time=2.0, baseline_value=0.95, recovery_ratio=0.9, hold_steps=2)
+        assert rec == pytest.approx(2.0)
+
+    def test_config_hash_determinism_and_sensitivity(self):
+        c1 = SimConfig(seed=42)
+        c2 = SimConfig(seed=42)
+        c3 = SimConfig(seed=43)
+        assert config_hash(c1) == config_hash(c2)
+        assert len(config_hash(c1)) == 12
+        assert config_hash(c1) != config_hash(c3)
 
 
 # ---------------------------------------------------------------------------
