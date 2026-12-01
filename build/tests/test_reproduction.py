@@ -72,7 +72,7 @@ def _run_couzin_phase(
 
     if init_vortex:
         angles = rng.uniform(0.0, 2.0 * np.pi, size=n_agents)
-        radii = rng.uniform(4.0, 14.0, size=n_agents)
+        radii = rng.uniform(10.0, 16.0, size=n_agents)
         pos = center + np.column_stack((np.cos(angles) * radii, np.sin(angles) * radii))
         theta = angles + np.pi / 2.0
     else:
@@ -108,26 +108,34 @@ def _run_couzin_phase(
                 np.add.at(rep_vec[:, 1], s_r, -dy[rep_mask] / d_r)
                 has_rep[s_r] = True
 
-            social_vec = np.zeros((n_agents, 2), dtype=np.float64)
-            has_social = np.zeros(n_agents, dtype=bool)
+            ori_vec = np.zeros((n_agents, 2), dtype=np.float64)
+            att_vec = np.zeros((n_agents, 2), dtype=np.float64)
+            ori_cnt = np.zeros(n_agents, dtype=np.float64)
+            att_cnt = np.zeros(n_agents, dtype=np.float64)
             if np.any(ori_mask):
                 s_o = src[ori_mask]
                 j_o = dst[ori_mask]
-                np.add.at(social_vec[:, 0], s_o, np.cos(theta[j_o]))
-                np.add.at(social_vec[:, 1], s_o, np.sin(theta[j_o]))
-                has_social[s_o] = True
+                np.add.at(ori_vec[:, 0], s_o, np.cos(theta[j_o]))
+                np.add.at(ori_vec[:, 1], s_o, np.sin(theta[j_o]))
+                np.add.at(ori_cnt, s_o, 1.0)
             if np.any(att_mask):
                 s_a = src[att_mask]
                 d_a = np.maximum(dist[att_mask], 1e-9)
-                np.add.at(social_vec[:, 0], s_a, dx[att_mask] / d_a)
-                np.add.at(social_vec[:, 1], s_a, dy[att_mask] / d_a)
-                has_social[s_a] = True
+                np.add.at(att_vec[:, 0], s_a, dx[att_mask] / d_a)
+                np.add.at(att_vec[:, 1], s_a, dy[att_mask] / d_a)
+                np.add.at(att_cnt, s_a, 1.0)
 
             for i in range(n_agents):
                 if has_rep[i] and np.linalg.norm(rep_vec[i]) > 1e-9:
                     desired[i] = rep_vec[i]
-                elif has_social[i] and np.linalg.norm(social_vec[i]) > 1e-9:
-                    desired[i] = social_vec[i]
+                else:
+                    vec = np.zeros(2, dtype=np.float64)
+                    if ori_cnt[i] > 0:
+                        vec += ori_vec[i] / ori_cnt[i]
+                    if att_cnt[i] > 0:
+                        vec += 0.5 * (att_vec[i] / att_cnt[i])
+                    if np.linalg.norm(vec) > 1e-9:
+                        desired[i] = vec
 
         desired_theta = np.arctan2(desired[:, 1], desired[:, 0])
         diff = (desired_theta - theta + np.pi) % (2.0 * np.pi) - np.pi
@@ -178,14 +186,14 @@ def test_couzin_collective_phases() -> None:
         seed=10,
         init_vortex=False,
     )
-    # 2. Torus / Milling phase: narrow orientation, strong attraction around vortex
+    # 2. Torus / Milling phase: local orientation + attraction around vortex
     phi_torus, m_torus = _run_couzin_phase(
         n_agents=50,
         r_rep=1.5,
-        r_ori=3.0,
-        r_att=18.0,
+        r_ori=3.5,
+        r_att=22.0,
         speed=3.0,
-        turn_rate=4.0,
+        turn_rate=0.9,
         noise_std=0.02,
         steps=200,
         seed=20,
@@ -223,9 +231,9 @@ def test_olfati_saber_lattice_convergence() -> None:
     cfg.sim.damping = 0.4
     engine = SwarmEngine(cfg, force_fn=compute_olfati_saber_force)
 
-    # Place 30 agents in a compact cluster so they are mutually interacting
+    # Place 30 agents in a compact cluster with room for r_desired=12 lattice
     rng = np.random.default_rng(cfg.seed)
-    engine.state.pos = 100.0 + rng.uniform(-25.0, 25.0, size=(cfg.sim.n_agents, 2))
+    engine.state.pos = 100.0 + rng.uniform(-35.0, 35.0, size=(cfg.sim.n_agents, 2))
     engine.state.vel = rng.uniform(-2.0, 2.0, size=(cfg.sim.n_agents, 2))
 
     world_size = (cfg.world.width, cfg.world.height)
