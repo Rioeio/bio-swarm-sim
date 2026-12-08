@@ -201,3 +201,51 @@ class QuadrotorSwarm3D:
         tree = cKDTree(self.pos[idx])
         dists, _ = tree.query(self.pos[idx], k=2)
         return float(np.min(dists[:, 1]))
+
+
+class QuadrotorEngineAdapter:
+    """Adapter exposing QuadrotorSwarm3D through the 2D SimState/SwarmEngine interface."""
+
+    def __init__(self, quad_cfg: QuadrotorConfig, sim_cfg: object | None = None) -> None:
+        from core.config import NeighborsConfig, SimConfig, SimParams, WorldConfig
+
+        self.quad = QuadrotorSwarm3D(quad_cfg)
+        if sim_cfg is None:
+            wx, wy, _ = quad_cfg.world_size
+            self.cfg = SimConfig(
+                seed=quad_cfg.seed,
+                world=WorldConfig(width=wx, height=wy, boundary="walled"),
+                sim=SimParams(dt=quad_cfg.dt, n_agents=quad_cfg.n_agents, max_speed=quad_cfg.max_speed),
+                neighbors=NeighborsConfig(r_interact=quad_cfg.r_interact, r_desired=quad_cfg.r_desired),
+            )
+        else:
+            self.cfg = sim_cfg
+        from core.state import create_initial_state
+
+        self.state = create_initial_state(self.cfg, np.random.default_rng(quad_cfg.seed))
+        self._sync_state()
+
+    def _sync_state(self) -> None:
+        self.state.pos = self.quad.pos[:, :2].copy()
+        self.state.vel = self.quad.vel[:, :2].copy()
+        self.state.alive = self.quad.alive.copy()
+        self.state.altitude = self.quad.pos[:, 2].copy()
+        self.state.vel_z = self.quad.vel[:, 2].copy()
+        self.state.wind_vec = self.quad.cfg.wind.sample(self.quad.pos, self.quad.sim_time)
+        self.state.step_count = self.quad.step_count
+        self.state.sim_time = self.quad.sim_time
+
+        idx = np.flatnonzero(self.state.alive)
+        if idx.size > 0:
+            gw = self.cfg.pheromone.grid_w
+            gh = self.cfg.pheromone.grid_h
+            dx = self.cfg.world.width / gw
+            dy = self.cfg.world.height / gh
+            gx = np.clip(np.floor(self.state.pos[idx, 0] / dx).astype(np.int64), 0, gw - 1)
+            gy = np.clip(np.floor(self.state.pos[idx, 1] / dy).astype(np.int64), 0, gh - 1)
+            self.state.visited[gy, gx] = True
+
+    def step(self, dt: float | None = None):
+        self.quad.step(dt)
+        self._sync_state()
+        return self.state

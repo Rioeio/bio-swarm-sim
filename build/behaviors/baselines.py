@@ -14,7 +14,7 @@ from core.state import SimState
 class RandomWalkController:
     """Correlated random walk baseline with local collision avoidance."""
 
-    def __init__(self, n_agents: int, seed: int = 42, turn_std: float = 0.45, cruise_speed: float = 7.0) -> None:
+    def __init__(self, n_agents: int, seed: int = 42, turn_std: float = 0.22, cruise_speed: float = 7.0) -> None:
         self.rng = np.random.default_rng(seed)
         self.angles = self.rng.uniform(0.0, 2.0 * math.pi, size=n_agents)
         self.turn_std = float(turn_std)

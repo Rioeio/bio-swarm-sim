@@ -4,6 +4,7 @@ from core.config import SimConfig
 from core.flocking import compute_olfati_saber_force
 from core.neighbors import NeighborIndex, build_neighbor_index
 from core.pheromone import PheromoneField
+from core.sensing import SensedEdges, SensedNeighborIndex, SensingConfig, SensingModel
 from core.state import SimState, create_initial_state
 
 ForceCallback = Callable[[SimState, NeighborIndex, SimConfig], np.ndarray]
@@ -44,7 +45,12 @@ def _apply_boundary(
 
 
 class SwarmEngine:
-    def __init__(self, cfg: SimConfig, force_fn: ForceCallback | None = None) -> None:
+    def __init__(
+        self,
+        cfg: SimConfig,
+        force_fn: ForceCallback | None = None,
+        sensing_cfg: SensingConfig | None = None,
+    ) -> None:
         self.cfg = cfg
         self.rng = np.random.default_rng(cfg.seed)
         self.state = create_initial_state(cfg, self.rng)
@@ -58,6 +64,10 @@ class SwarmEngine:
             boundary=cfg.world.boundary,
         )
         self.state.pheromone = self.pheromone_field.grid
+        self.sensing_model: SensingModel | None = (
+            SensingModel(sensing_cfg, seed=cfg.seed) if sensing_cfg is not None else None
+        )
+        self.last_sensed_edges: SensedEdges | None = None
         self.force_fn: ForceCallback = (
             force_fn if force_fn is not None else self._default_force
         )
@@ -94,14 +104,19 @@ class SwarmEngine:
         self.pheromone_field.verify_stability(step_dt)
 
         world_size = (self.cfg.world.width, self.cfg.world.height)
-        neighbors = build_neighbor_index(
-            self.state.pos,
-            self.state.alive,
-            self.cfg.neighbors.r_interact,
-            world_size,
-            self.cfg.world.boundary,
-            self.cfg.neighbors.method,
-        )
+        if self.sensing_model is not None:
+            edges = self.sensing_model.observe_neighbors(self.state, self.cfg)
+            self.last_sensed_edges = edges
+            neighbors: NeighborIndex | SensedNeighborIndex = SensedNeighborIndex(self.state.N, edges)
+        else:
+            neighbors = build_neighbor_index(
+                self.state.pos,
+                self.state.alive,
+                self.cfg.neighbors.r_interact,
+                world_size,
+                self.cfg.world.boundary,
+                self.cfg.neighbors.method,
+            )
 
         total_force = self.force_fn(self.state, neighbors, self.cfg)
         alive = self.state.alive

@@ -7,9 +7,11 @@ from behaviors.state_machine import ModeArbitrator, make_behavior_force_callback
 from core.config import SimConfig, load_config
 from core.engine import SwarmEngine
 from core.metrics import compute_metrics
+from core.sensing import SensingConfig
 from core.state import Mode
 from viz.exporter import FrameRecorder
 from viz.renderer import SwarmRenderer
+from viz.replay import TrajectoryRecorder, TrajectoryReplay
 
 _KEY_TO_MODE = {
     pygame.K_1: Mode.FLOCK,
@@ -26,16 +28,23 @@ class SwarmApp:
         cfg: SimConfig,
         max_steps: int | None = None,
         record_path: str | Path | None = None,
+        sensing_cfg: SensingConfig | None = None,
+        save_replay: str | Path | None = None,
+        replay_path: str | Path | None = None,
     ) -> None:
         self.cfg = cfg
         self.max_steps = max_steps
         self.headless = bool(cfg.viz.headless)
         rec = record_path if record_path is not None else cfg.viz.record_path
         self.record_path = str(rec) if rec else ""
+        self.save_replay_path = str(save_replay) if save_replay else ""
+        self.replay = TrajectoryReplay(replay_path) if replay_path else None
+        self.traj_recorder = TrajectoryRecorder() if self.save_replay_path else None
 
         self.arbitrator = ModeArbitrator()
         self.force_fn = make_behavior_force_callback(self.arbitrator)
-        self.engine = SwarmEngine(cfg, self.force_fn)
+        self.sensing_cfg = sensing_cfg
+        self.engine = SwarmEngine(cfg, self.force_fn, sensing_cfg=sensing_cfg)
         self.renderer = SwarmRenderer(cfg)
         self.recorder = (
             FrameRecorder(self.record_path, fps=min(30, cfg.viz.fps))
@@ -87,6 +96,26 @@ class SwarmApp:
                 self.renderer.show_trails = not self.renderer.show_trails
             elif event.key == pygame.K_v:
                 self.renderer.show_vectors = not self.renderer.show_vectors
+            elif event.key == pygame.K_f:
+                self.renderer.show_fov = not self.renderer.show_fov
+            elif event.key == pygame.K_e:
+                self.renderer.show_edges = not self.renderer.show_edges
+            elif event.key == pygame.K_w:
+                self.renderer.show_wind = not self.renderer.show_wind
+            elif event.key == pygame.K_z:
+                self.renderer.show_altitude = not self.renderer.show_altitude
+            elif event.key == pygame.K_LEFTBRACKET:
+                self.cfg.neighbors.r_interact = max(self.cfg.neighbors.r_desired, self.cfg.neighbors.r_interact - 2.0)
+            elif event.key == pygame.K_RIGHTBRACKET:
+                self.cfg.neighbors.r_interact = min(80.0, self.cfg.neighbors.r_interact + 2.0)
+            elif event.key == pygame.K_COMMA and self.engine.sensing_model is not None:
+                self.engine.sensing_model.cfg.dropout_prob = max(0.0, self.engine.sensing_model.cfg.dropout_prob - 0.05)
+            elif event.key == pygame.K_PERIOD and self.engine.sensing_model is not None:
+                self.engine.sensing_model.cfg.dropout_prob = min(0.9, self.engine.sensing_model.cfg.dropout_prob + 0.05)
+            elif event.key == pygame.K_LEFT and self.replay is not None:
+                self.replay.apply_frame(self.engine.state, self.replay.cursor - 1)
+            elif event.key == pygame.K_RIGHT and self.replay is not None:
+                self.replay.apply_frame(self.engine.state, self.replay.cursor + 1)
             elif event.key == pygame.K_k:
                 self._kill_ten_percent()
             return
@@ -139,7 +168,15 @@ class SwarmApp:
                         if self.max_steps is not None and steps_done >= self.max_steps:
                             self._running = False
                             break
-                        self.engine.step(dt)
+                        if self.replay is not None:
+                            if self.replay.cursor >= self.replay.n_frames - 1:
+                                self._running = False
+                                break
+                            self.replay.apply_frame(self.engine.state, self.replay.cursor + 1)
+                        else:
+                            self.engine.step(dt)
+                            if self.traj_recorder is not None:
+                                self.traj_recorder.record(self.engine.state)
                         steps_done += 1
                         accumulator -= dt
 
@@ -172,6 +209,8 @@ class SwarmApp:
                 if screen is not None:
                     pygame.display.flip()
 
+            if self.traj_recorder is not None and self.save_replay_path:
+                self.traj_recorder.save(self.save_replay_path)
             if self.recorder is not None and len(self.recorder) > 0:
                 self.recorder.save()
         finally:
@@ -184,6 +223,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--headless", action="store_true", help="Run without opening a window")
     parser.add_argument("--steps", type=int, default=None, help="Maximum simulation steps")
     parser.add_argument("--record", type=str, default=None, help="Output .gif or .mp4 path")
+    parser.add_argument("--save-replay", type=str, default=None, help="Output .npz trajectory path")
+    parser.add_argument("--replay", type=str, default=None, help="Input .npz trajectory path")
     args = parser.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -192,7 +233,13 @@ def main(argv: list[str] | None = None) -> None:
     if args.record is not None:
         cfg.viz.record_path = args.record
 
-    app = SwarmApp(cfg, max_steps=args.steps, record_path=args.record)
+    app = SwarmApp(
+        cfg,
+        max_steps=args.steps,
+        record_path=args.record,
+        save_replay=args.save_replay,
+        replay_path=args.replay,
+    )
     app.run()
 
 

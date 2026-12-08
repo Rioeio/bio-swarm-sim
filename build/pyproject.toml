@@ -1,3 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bio-swarm-sim"
+version = "0.2.0"
+description = "Modular, deterministic bio-inspired multi-agent swarm simulation engine."
+readme = "../README.md"
+license = { file = "../LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "numpy==2.4.6",
+    "scipy==1.17.1",
+    "numba==0.68.1",
+    "pygame==2.6.1",
+    "pillow==12.2.0",
+    "pyyaml==6.0.3",
+    "matplotlib==3.11.2",
+    "pandas==3.0.5",
+    "pyarrow==25.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.1.1",
+]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

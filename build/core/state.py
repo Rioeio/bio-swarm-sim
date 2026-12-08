@@ -12,6 +12,11 @@ class Mode(IntEnum):
     SHELTER = 4
 
 
+class Role(IntEnum):
+    SCOUT = 0
+    RELAY = 1
+
+
 @dataclass
 class SimState:
     N: int
@@ -30,6 +35,12 @@ class SimState:
     threat_vel: np.ndarray
     shelter_pos: np.ndarray
     obstacles: np.ndarray
+    altitude: np.ndarray | None = None
+    vel_z: np.ndarray | None = None
+    wind_vec: np.ndarray | None = None
+    roles: np.ndarray | None = None
+    targets: np.ndarray | None = None
+    threats: np.ndarray | None = None
 
 
 def create_initial_state(cfg: SimConfig, rng: np.random.Generator) -> SimState:

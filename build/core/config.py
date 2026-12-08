@@ -99,7 +99,7 @@ def load_config(path: str | Path) -> SimConfig:
     if neighbors.method not in ("kdtree", "hash"):
         raise ValueError(f"Unsupported neighbor method: {neighbors.method}")
 
-    return SimConfig(
+    cfg = SimConfig(
         seed=int(raw.get("seed", 42)),
         world=world,
         sim=SimParams(**raw.get("sim", {})),
@@ -109,6 +109,37 @@ def load_config(path: str | Path) -> SimConfig:
         behaviors=BehaviorsConfig(**raw.get("behaviors", {})),
         viz=VizConfig(**raw.get("viz", {})),
     )
+    validate_config(cfg)
+    return cfg
+
+
+def validate_config(cfg: SimConfig) -> None:
+    if cfg.world.width <= 0.0 or cfg.world.height <= 0.0:
+        raise ValueError("world.width and world.height must be positive")
+    if cfg.world.boundary not in ("toroidal", "walled"):
+        raise ValueError(f"Unsupported boundary: {cfg.world.boundary}")
+    if cfg.sim.dt <= 0.0:
+        raise ValueError("sim.dt must be positive")
+    if cfg.sim.n_agents < 1:
+        raise ValueError("sim.n_agents must be >= 1")
+    if cfg.sim.max_speed <= 0.0 or cfg.sim.max_accel <= 0.0 or cfg.sim.damping < 0.0:
+        raise ValueError("sim.max_speed, max_accel must be > 0 and damping >= 0")
+    if cfg.neighbors.r_desired <= 0.0 or cfg.neighbors.r_interact < cfg.neighbors.r_desired:
+        raise ValueError("neighbors must satisfy 0 < r_desired <= r_interact")
+    if cfg.world.boundary == "toroidal" and cfg.neighbors.r_interact >= 0.5 * min(cfg.world.width, cfg.world.height):
+        raise ValueError("neighbors.r_interact must be < 0.5 * min(width, height) for toroidal minimum-image")
+    if cfg.pheromone.grid_w < 2 or cfg.pheromone.grid_h < 2:
+        raise ValueError("pheromone.grid_w and grid_h must be >= 2")
+    if cfg.pheromone.diffusion < 0.0 or cfg.pheromone.decay < 0.0:
+        raise ValueError("pheromone.diffusion and decay must be >= 0")
+    dx = cfg.world.width / cfg.pheromone.grid_w
+    dy = cfg.world.height / cfg.pheromone.grid_h
+    h_min = min(dx, dy)
+    denom = 4.0 * cfg.pheromone.diffusion / (h_min * h_min) + cfg.pheromone.decay
+    if denom > 0.0 and cfg.sim.dt > 1.0 / denom:
+        raise ValueError(f"sim.dt={cfg.sim.dt} exceeds pheromone max_stable_dt={1.0 / denom:.6g}")
+    if cfg.behaviors.threat_detect_radius >= cfg.behaviors.threat_clear_radius:
+        raise ValueError("behaviors.threat_detect_radius must be < threat_clear_radius for hysteresis")
 
 
 def config_hash(cfg: SimConfig, length: int = 12) -> str:

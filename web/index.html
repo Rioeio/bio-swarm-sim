@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bio-swarm-sim — Interactive Swarm Simulator</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a30;
+      --border: #263152;
+      --text: #e6ecff;
+      --muted: #93a3c8;
+      --accent: #4cc9f0;
+      --warn: #f72585;
+      --ok: #38b000;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
+    aside {
+      width: 320px; background: var(--panel); border-right: 1px solid var(--border);
+      padding: 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+    }
+    h1 { font-size: 1.15rem; margin: 0; color: var(--accent); letter-spacing: 0.3px; }
+    p.sub { margin: 0; font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
+    .ctrl { display: flex; flex-direction: column; gap: 4px; font-size: 0.84rem; }
+    .ctrl label { display: flex; justify-content: space-between; color: var(--text); }
+    .ctrl span { color: var(--accent); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    select, button {
+      background: #1b2544; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 0.86rem; cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metrics {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: #0e1427; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    }
+    .metric { display: flex; flex-direction: column; }
+    .metric .k { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .metric .v { font-size: 1rem; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+    main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+    canvas {
+      border: 1px solid var(--border); border-radius: 10px; background: #070b16;
+      max-width: 100%; max-height: 92vh; cursor: crosshair; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    }
+    .hint { margin-top: 8px; font-size: 0.78rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>bio-swarm-sim</h1>
+    <p class="sub">Real-time Olfati-Saber flocking, stigmergic pheromone search, obstacle avoidance, and cooperative encirclement.</p>
+
+    <div class="metrics">
+      <div class="metric"><span class="k">Polarization Φ</span><span class="v" id="m-phi">0.00</span></div>
+      <div class="metric"><span class="k">Coverage %</span><span class="v" id="m-cov">0.0%</span></div>
+      <div class="metric"><span class="k">Min Sep (m)</span><span class="v" id="m-sep">--</span></div>
+      <div class="metric"><span class="k">Collisions</span><span class="v" id="m-col">0</span></div>
+    </div>
+
+    <div class="ctrl">
+      <label>Mode</label>
+      <select id="mode">
+        <option value="SAR">Search &amp; Rescue (Pheromone + Encircle)</option>
+        <option value="FLOCK">Olfati-Saber Flocking</option>
+        <option value="ENCIRCLE">Cooperative Encirclement</option>
+        <option value="EVADE">Anti-Predator Evasion</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <label>Agents (N) <span id="v-n">50</span></label>
+      <input type="range" id="n" min="15" max="150" step="5" value="50" />
+    </div>
+    <div class="ctrl">
+      <label>Interaction Radius <span id="v-r">18</span></label>
+      <input type="range" id="r" min="8" max="36" step="1" value="18" />
+    </div>
+    <div class="ctrl">
+      <label>Lattice Gain c1 <span id="v-c1">1.5</span></label>
+      <input type="range" id="c1" min="0.1" max="4.0" step="0.1" value="1.5" />
+    </div>
+    <div class="ctrl">
+      <label>Alignment Gain c2 <span id="v-c2">0.8</span></label>
+      <input type="range" id="c2" min="0.0" max="2.5" step="0.1" value="0.8" />
+    </div>
+    <div class="ctrl">
+      <label>Pheromone Repulsion <span id="v-rep">18</span></label>
+      <input type="range" id="rep" min="0" max="40" step="1" value="18" />
+    </div>
+    <div class="ctrl">
+      <label>Noise Amplitude <span id="v-noise">0.3</span></label>
+      <input type="range" id="noise" min="0" max="3.0" step="0.1" value="0.3" />
+    </div>
+
+    <div class="ctrl">
+      <label><input type="checkbox" id="show-phero" checked /> Show Pheromone &amp; Coverage</label>
+    </div>
+
+    <div class="btn-row">
+      <button id="toggle">Pause</button>
+      <button id="reset">Reset Swarm</button>
+    </div>
+  </aside>
+
+  <main>
+    <canvas id="sim" width="800" height="800"></canvas>
+    <div class="hint">Click on the canvas to relocate the Target (red star) or Threat (magenta diamond in Evade mode).</div>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("sim");
+    const ctx = canvas.getContext("2d");
+    const WORLD = 200.0;
+    const SCALE = canvas.width / WORLD;
+    const GRID = 50;
+    const CELL = WORLD / GRID;
+    const DT = 0.03;
+
+    const obstacles = [
+      { x: 65, y: 75, r: 11 },
+      { x: 115, y: 60, r: 12 },
+      { x: 95, y: 130, r: 13 },
+      { x: 145, y: 115, r: 10 },
+    ];
+
+    let target = { x: 160, y: 155 };
+    let discovered = false;
+    let paused = false;
+    let agents = [];
+    let phero = new Float64Array(GRID * GRID);
+    let visited = new Uint8Array(GRID * GRID);
+
+    const ui = {
+      mode: document.getElementById("mode"),
+      n: document.getElementById("n"),
+      r: document.getElementById("r"),
+      c1: document.getElementById("c1"),
+      c2: document.getElementById("c2"),
+      rep: document.getElementById("rep"),
+      noise: document.getElementById("noise"),
+      showPhero: document.getElementById("show-phero"),
+    };
+
+    function bindLabel(id, outId) {
+      const el = document.getElementById(id);
+      const out = document.getElementById(outId);
+      el.addEventListener("input", () => { out.textContent = el.value; });
+    }
+    bindLabel("n", "v-n"); bindLabel("r", "v-r"); bindLabel("c1", "v-c1");
+    bindLabel("c2", "v-c2"); bindLabel("rep", "v-rep"); bindLabel("noise", "v-noise");
+
+    ui.n.addEventListener("change", resetSim);
+    ui.mode.addEventListener("change", () => { discovered = (ui.mode.value === "ENCIRCLE"); });
+    document.getElementById("toggle").addEventListener("click", (e) => {
+      paused = !paused; e.target.textContent = paused ? "Resume" : "Pause";
+    });
+    document.getElementById("reset").addEventListener("click", resetSim);
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      target.x = ((e.clientX - rect.left) / rect.width) * WORLD;
+      target.y = ((e.clientY - rect.top) / rect.height) * WORLD;
+      discovered = (ui.mode.value === "ENCIRCLE");
+    });
+
+    function sigmaNorm(z2, eps = 0.1) { return (Math.sqrt(1 + eps * z2) - 1) / eps; }
+    function bump(z, h = 0.2) {
+      if (z < 0 || z > 1) return 0;
+      if (z < h) return 1;
+      return 0.5 * (1 + Math.cos(Math.PI * (z - h) / (1 - h)));
+    }
+
+    function resetSim() {
+      const N = parseInt(ui.n.value, 10);
+      agents = [];
+      for (let i = 0; i < N; i++) {
+        const ang = Math.random() * 2 * Math.PI;
+        agents.push({
+          x: 32 + (Math.random() - 0.5) * 28,
+          y: 32 + (Math.random() - 0.5) * 28,
+          vx: Math.cos(ang) * 4,
+          vy: Math.sin(ang) * 4,
+        });
+      }
+      phero.fill(0);
+      visited.fill(0);
+      discovered = (ui.mode.value === "ENCIRCLE");
+    }
+
+    function step() {
+      const N = agents.length;
+      const rInt = parseFloat(ui.r.value);
+      const rDes = 12.0;
+      const c1 = parseFloat(ui.c1.value);
+      const c2 = parseFloat(ui.c2.value);
+      const repGain = parseFloat(ui.rep.value);
+      const noise = parseFloat(ui.noise.value);
+      const mode = ui.mode.value;
+
+      const rAlpha = sigmaNorm(rInt * rInt);
+      const dAlpha = sigmaNorm(rDes * rDes);
+
+      let minSep = Infinity;
+      let collisions = 0;
+
+      // Sort angles for dynamic ring assignment when encircling
+      const angles = agents.map((a, idx) => ({ idx, ang: Math.atan2(a.y - target.y, a.x - target.x) }));
+      angles.sort((a, b) => a.ang - b.ang);
+      const slotMap = new Array(N);
+      const phi0 = angles.length > 0 ? angles[0].ang : 0;
+      angles.forEach((item, rank) => { slotMap[item.idx] = phi0 + (2 * Math.PI * rank) / N; });
+
+      for (let i = 0; i < N; i++) {
+        const a = agents[i];
+        let fx = 0, fy = 0;
+
+        // Pairwise Olfati-Saber interaction
+        for (let j = 0; j < N; j++) {
+          if (i === j) continue;
+          const b = agents[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          const d = Math.sqrt(d2);
+          if (j > i) {
+            if (d < minSep) minSep = d;
+            if (d < 1.5) collisions++;
+          }
+          if (d > 1e-6 && d <= rInt) {
+            const denom = Math.sqrt(1 + 0.1 * d2);
+            const z = (denom - 1) / 0.1;
+            const rho = bump(z / rAlpha);
+            const s = z - dAlpha;
+            const phi = rho * 5.0 * (s / Math.sqrt(1 + s * s));
+            fx += c1 * phi * (dx / denom) + c2 * rho * (b.vx - a.vx);
+            fy += c1 * phi * (dy / denom) + c2 * rho * (b.vy - a.vy);
+          }
+        }
+
+        // Obstacle avoidance
+        for (const obs of obstacles) {
+          const dx = a.x - obs.x, dy = a.y - obs.y;
+          const dist = Math.hypot(dx, dy);
+          const surf = dist - obs.r;
+          if (surf < 6.0) {
+            const nx = dx / Math.max(dist, 1e-6), ny = dy / Math.max(dist, 1e-6);
+            const pen = Math.max(0, 6.0 - surf) / 6.0;
+            const mag = 45.0 * (pen / Math.max(1 - 0.7 * pen, 0.15));
+            fx += mag * (nx - 0.35 * ny);
+            fy += mag * (ny + 0.35 * nx);
+          }
+        }
+
+        const dtTgt = Math.hypot(a.x - target.x, a.y - target.y);
+        if (mode === "SAR" && dtTgt < 20.0) discovered = true;
+
+        if (mode === "ENCIRCLE" || (mode === "SAR" && discovered)) {
+          const r = Math.max(dtTgt, 1e-6);
+          const erx = (a.x - target.x) / r, ery = (a.y - target.y) / r;
+          const etx = -ery, ety = erx;
+          const curAng = Math.atan2(ery, erx);
+          let angErr = (slotMap[i] - curAng + Math.PI) % (2 * Math.PI);
+          if (angErr < 0) angErr += 2 * Math.PI;
+          angErr -= Math.PI;
+          const vRad = 0.8 * (25.0 - r);
+          const vTan = 6.0 + 0.6 * 25.0 * angErr;
+          fx += 2.5 * (vRad * erx + vTan * etx - a.vx);
+          fy += 2.5 * (vRad * ery + vTan * ety - a.vy);
+        } else if (mode === "EVADE") {
+          if (dtTgt < 45.0) {
+            const nx = (a.x - target.x) / Math.max(dtTgt, 1e-6);
+            const ny = (a.y - target.y) / Math.max(dtTgt, 1e-6);
+            fx += 40.0 * (1.0 - dtTgt / 45.0) * nx;
+            fy += 40.0 * (1.0 - dtTgt / 45.0) * ny;
+          }
+        } else if (mode === "SAR") {
+          const gx = Math.min(GRID - 1, Math.max(0, Math.floor(a.x / CELL)));
+          const gy = Math.min(GRID - 1, Math.max(0, Math.floor(a.y / CELL)));
+          const xm = Math.max(0, gx - 1), xp = Math.min(GRID - 1, gx + 1);
+          const ym = Math.max(0, gy - 1), yp = Math.min(GRID - 1, gy + 1);
+          const px = (phero[gy * GRID + xp] - phero[gy * GRID + xm]) / ((xp - xm || 1) * CELL);
+          const py = (phero[yp * GRID + gx] - phero[ym * GRID + gx]) / ((yp - ym || 1) * CELL);
+          fx -= repGain * px * 25.0;
+          fy -= repGain * py * 25.0;
+          const spd = Math.hypot(a.vx, a.vy);
+          if (spd < 6.0) {
+            const ang = spd > 1e-3 ? Math.atan2(a.vy, a.vx) : Math.random() * 2 * Math.PI;
+            fx += 2.0 * Math.cos(ang);
+            fy += 2.0 * Math.sin(ang);
+          }
+        }
+
+        fx += (Math.random() - 0.5) * 8.0 * noise - 0.25 * a.vx;
+        fy += (Math.random() - 0.5) * 8.0 * noise - 0.25 * a.vy;
+
+        const aNorm = Math.hypot(fx, fy);
+        if (aNorm > 28.0) { fx *= 28.0 / aNorm; fy *= 28.0 / aNorm; }
+        a.vx += fx * DT; a.vy += fy * DT;
+        const vNorm = Math.hypot(a.vx, a.vy);
+        if (vNorm > 12.0) { a.vx *= 12.0 / vNorm; a.vy *= 12.0 / vNorm; }
+      }
+
+      // Integrate positions, deposit pheromone & mark visited
+      let vxSum = 0, vySum = 0;
+      for (const a of agents) {
+        a.x += a.vx * DT; a.y += a.vy * DT;
+        if (a.x < 0) { a.x = -a.x; a.vx = -a.vx; }
+        if (a.x > WORLD) { a.x = 2 * WORLD - a.x; a.vx = -a.vx; }
+        if (a.y < 0) { a.y = -a.y; a.vy = -a.vy; }
+        if (a.y > WORLD) { a.y = 2 * WORLD - a.y; a.vy = -a.vy; }
+
+        const gx = Math.min(GRID - 1, Math.max(0, Math.floor(a.x / CELL)));
+        const gy = Math.min(GRID - 1, Math.max(0, Math.floor(a.y / CELL)));
+        phero[gy * GRID + gx] += 1.0 * DT;
+        visited[gy * GRID + gx] = 1;
+
+        const sp = Math.hypot(a.vx, a.vy);
+        if (sp > 1e-6) { vxSum += a.vx / sp; vySum += a.vy / sp; }
+      }
+
+      // Diffuse & decay pheromone
+      const nextPhero = new Float64Array(GRID * GRID);
+      for (let y = 0; y < GRID; y++) {
+        const ym = Math.max(0, y - 1), yp = Math.min(GRID - 1, y + 1);
+        for (let x = 0; x < GRID; x++) {
+          const xm = Math.max(0, x - 1), xp = Math.min(GRID - 1, x + 1);
+          const c = phero[y * GRID + x];
+          const lap = (phero[y * GRID + xp] + phero[y * GRID + xm] + phero[yp * GRID + x] + phero[ym * GRID + x] - 4 * c) / (CELL * CELL);
+          nextPhero[y * GRID + x] = Math.max(0, c + DT * (2.0 * lap - 0.05 * c));
+        }
+      }
+      phero = nextPhero;
+
+      const phi = N > 0 ? Math.hypot(vxSum, vySum) / N : 0;
+      let visCount = 0;
+      for (let i = 0; i < visited.length; i++) visCount += visited[i];
+      document.getElementById("m-phi").textContent = phi.toFixed(2);
+      document.getElementById("m-cov").textContent = ((100 * visCount) / visited.length).toFixed(1) + "%";
+      document.getElementById("m-sep").textContent = isFinite(minSep) ? minSep.toFixed(2) : "--";
+      document.getElementById("m-col").textContent = String(collisions);
+    }
+
+    function draw() {
+      ctx.fillStyle = "#070b16";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (ui.showPhero.checked) {
+        for (let y = 0; y < GRID; y++) {
+          for (let x = 0; x < GRID; x++) {
+            const p = phero[y * GRID + x];
+            const v = visited[y * GRID + x];
+            if (p > 0.001 || v) {
+              const alpha = Math.min(0.45, p * 1.4 + (v ? 0.06 : 0));
+              ctx.fillStyle = `rgba(76, 201, 240, ${alpha.toFixed(3)})`;
+              ctx.fillRect(x * CELL * SCALE, y * CELL * SCALE, CELL * SCALE + 0.5, CELL * SCALE + 0.5);
+            }
+          }
+        }
+      }
+
+      // Obstacles
+      ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.8)";
+      ctx.lineWidth = 1.5;
+      for (const obs of obstacles) {
+        ctx.beginPath();
+        ctx.arc(obs.x * SCALE, obs.y * SCALE, obs.r * SCALE, 0, 2 * Math.PI);
+        ctx.fill(); ctx.stroke();
+      }
+
+      // Target / Threat marker
+      ctx.fillStyle = ui.mode.value === "EVADE" ? "#f72585" : "#ff4d6d";
+      ctx.beginPath();
+      ctx.arc(target.x * SCALE, target.y * SCALE, 6, 0, 2 * Math.PI);
+      ctx.fill();
+      if (ui.mode.value === "ENCIRCLE" || (ui.mode.value === "SAR" && discovered)) {
+        ctx.strokeStyle = "rgba(255, 77, 109, 0.45)";
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(target.x * SCALE, target.y * SCALE, 25 * SCALE, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Agents as directional chevrons
+      for (const a of agents) {
+        const ang = Math.atan2(a.vy, a.vx);
+        const px = a.x * SCALE, py = a.y * SCALE;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.fillStyle = "#4cc9f0";
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(-5, 4);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-5, -4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function loop() {
+      if (!paused) step();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    resetSim();
+    loop();
+  </script>
+</body>
+</html>

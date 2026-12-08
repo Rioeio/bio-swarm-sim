@@ -15,6 +15,10 @@ class Mode(IntEnum):
     ENCIRCLE = 2
     EVADE = 3
     SHELTER = 4
+
+class Role(IntEnum):
+    SCOUT = 0
+    RELAY = 1
 ```
 
 ## 2. Configuration Schema (`core.config.SimConfig`)
@@ -95,6 +99,12 @@ class SimState:
     threat_vel: np.ndarray   # float64 (2,)
     shelter_pos: np.ndarray  # float64 (2,)
     obstacles: np.ndarray    # float64 (M, 3) -> (x, y, radius)
+    altitude: np.ndarray | None = None   # float64 (N,) 2.5D/3D z position
+    vel_z: np.ndarray | None = None      # float64 (N,) 2.5D/3D z velocity
+    wind_vec: np.ndarray | None = None   # float64 (N, 3) sampled wind
+    roles: np.ndarray | None = None      # int32 (N,) values from Role
+    targets: np.ndarray | None = None    # float64 (Kt, 2) multi-target positions
+    threats: np.ndarray | None = None    # float64 (Kh, 2) multi-threat positions
 ```
 
 ## 4. Spatial Neighbor Query API (`core.neighbors.NeighborIndex`)
@@ -134,7 +144,10 @@ def compute_<name>_force(
 
 ## 7. Engine Step & Double-Integrator (`core.engine.SwarmEngine`)
 
-- `SwarmEngine(cfg: SimConfig, force_fn: ForceCallback | None = None)`
+- `SwarmEngine(cfg: SimConfig, force_fn: ForceCallback | None = None, sensing_cfg: SensingConfig | None = None)`
+  When `sensing_cfg` is provided, `step()` uses `SensingModel` (`SensedNeighborIndex`) for neighbor queries and stores `last_sensed_edges`.
+- `QuadrotorEngineAdapter(quad_cfg: QuadrotorConfig, sim_cfg: SimConfig | None = None)` in `core.dynamics3d`:
+  Exposes `.state` (`SimState` with `altitude`, `vel_z`, `wind_vec`), `.step(dt)`, and `.quad` (`QuadrotorSwarm3D`) for unified 3D/viz/metrics compatibility.
 - `step(dt: float | None = None) -> SimState`: fixed-timestep update independent of rendering.
   - Integrates `acc = clip_norm(total_force - damping * vel, max_accel)`
   - `vel = clip_norm(vel + acc * dt, max_speed)`

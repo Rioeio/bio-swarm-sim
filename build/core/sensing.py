@@ -35,6 +35,29 @@ class SensedEdges:
     nbr_vel: np.ndarray
 
 
+class SensedNeighborIndex:
+    """NeighborIndex-compatible view over SensedEdges for honest-sensing integration."""
+
+    def __init__(self, n_agents: int, edges: SensedEdges) -> None:
+        self.n_agents = int(n_agents)
+        self.edges = edges
+        self._dists = np.hypot(edges.dx, edges.dy) if edges.src.size > 0 else np.empty(0, dtype=np.float64)
+
+    def query_pairs(self, r: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        if self.edges.src.size == 0:
+            empty_i = np.empty(0, dtype=np.int64)
+            empty_f = np.empty(0, dtype=np.float64)
+            return empty_i, empty_i, empty_f, empty_f
+        mask = (self._dists > 0.0) & (self._dists <= r)
+        return self.edges.src[mask], self.edges.dst[mask], self.edges.dx[mask], self.edges.dy[mask]
+
+    def query_radius(self, i: int, r: float) -> np.ndarray:
+        if self.edges.src.size == 0:
+            return np.empty(0, dtype=np.int64)
+        mask = (self.edges.src == i) & (self._dists > 0.0) & (self._dists <= r)
+        return self.edges.dst[mask]
+
+
 class SensingModel:
     """Models realistic onboard sensing & communication impairments for swarm agents."""
 

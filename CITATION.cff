@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software in academic work, please cite it as below."
+title: "bio-swarm-sim: Bio-Inspired Multi-Agent Swarm Simulator"
+type: software
+authors:
+  - alias: Rioeio
+repository-code: "https://github.com/Rioeio/bio-swarm-sim"
+license: MIT
+keywords:
+  - swarm-intelligence
+  - multi-agent-systems
+  - olfati-saber
+  - stigmergy
+  - search-and-rescue
+  - python

@@ -46,6 +46,10 @@ class SwarmRenderer:
         self.show_heatmap = True
         self.show_trails = True
         self.show_vectors = False
+        self.show_fov = False
+        self.show_edges = False
+        self.show_wind = False
+        self.show_altitude = False
 
         hud_w = max(240, min(320, int(self.width_px * 0.30)))
         self.world_rect = pygame.Rect(0, 0, self.width_px - hud_w, self.height_px)
@@ -206,16 +210,65 @@ class SwarmRenderer:
                     1,
                 )
 
-    def _draw_agents(self, surf: pygame.Surface, state: SimState) -> None:
+    def _draw_edges(self, surf: pygame.Surface, state: SimState, edges: object) -> None:
+        src = getattr(edges, "src", None)
+        dst = getattr(edges, "dst", None)
+        if src is None or dst is None or src.size == 0:
+            return
+        screen_pos = self.world_to_screen(state.pos)
+        for s_i, d_i in zip(src, dst):
+            if not (state.alive[s_i] and state.alive[d_i]):
+                continue
+            p0 = screen_pos[s_i]
+            p1 = screen_pos[d_i]
+            if abs(p0[0] - p1[0]) > 0.5 * self.viewport_rect.w or abs(p0[1] - p1[1]) > 0.5 * self.viewport_rect.h:
+                continue
+            pygame.draw.line(
+                surf,
+                (51, 65, 85),
+                (int(round(p0[0])), int(round(p0[1]))),
+                (int(round(p1[0])), int(round(p1[1]))),
+                1,
+            )
+
+    def _draw_wind(self, surf: pygame.Surface, state: SimState) -> None:
+        if state.wind_vec is None or state.wind_vec.shape[0] == 0:
+            return
+        mean_w = np.mean(state.wind_vec[:, :2], axis=0)
+        mag = float(np.hypot(mean_w[0], mean_w[1]))
+        if mag < 1e-6:
+            return
+        cx = self.viewport_rect.x + 36
+        cy = self.viewport_rect.y + 36
+        scale = 6.0
+        ex = cx + mean_w[0] * scale
+        ey = cy - mean_w[1] * scale
+        pygame.draw.circle(surf, (56, 189, 248), (cx, cy), 18, 1)
+        pygame.draw.line(surf, (125, 211, 252), (cx, cy), (int(round(ex)), int(round(ey))), 2)
+
+    def _draw_agents(
+        self,
+        surf: pygame.Surface,
+        state: SimState,
+        fov_rad: float | None = None,
+        r_sense: float | None = None,
+    ) -> None:
         alive_idx = np.flatnonzero(state.alive)
         if alive_idx.size == 0:
             return
         screen_pos = self.world_to_screen(state.pos)
+        alt = state.altitude
 
         for i in alive_idx:
             x, y = float(screen_pos[i, 0]), float(screen_pos[i, 1])
             vx, vy = float(state.vel[i, 0]), float(state.vel[i, 1])
             color = _MODE_COLORS.get(Mode(int(state.mode[i])), (200, 200, 200))
+            if self.show_altitude and alt is not None:
+                z_norm = float(np.clip(alt[i] / 80.0, 0.2, 1.0))
+                size_mul = 0.7 + 0.7 * z_norm
+                color = tuple(min(255, int(c * (0.65 + 0.35 * z_norm))) for c in color)
+            else:
+                size_mul = 1.0
 
             speed = math.hypot(vx, vy)
             if speed > 1e-6:
@@ -224,9 +277,19 @@ class SwarmRenderer:
                 ux, uy = 1.0, 0.0
             px, py = -uy, ux
 
-            tip = (x + ux * 6.5, y + uy * 6.5)
-            left = (x - ux * 4.5 + px * 3.5, y - uy * 4.5 + py * 3.5)
-            right = (x - ux * 4.5 - px * 3.5, y - uy * 4.5 - py * 3.5)
+            if self.show_fov and fov_rad is not None and fov_rad < 2.0 * math.pi - 1e-6:
+                heading = math.atan2(-vy, vx) if speed > 1e-6 else 0.0
+                r_px = int(round((r_sense or self.cfg.neighbors.r_interact) * self._scale))
+                a1 = heading - 0.5 * fov_rad
+                a2 = heading + 0.5 * fov_rad
+                p1 = (int(round(x + r_px * math.cos(a1))), int(round(y + r_px * math.sin(a1))))
+                p2 = (int(round(x + r_px * math.cos(a2))), int(round(y + r_px * math.sin(a2))))
+                pygame.draw.line(surf, (71, 85, 105), (int(round(x)), int(round(y))), p1, 1)
+                pygame.draw.line(surf, (71, 85, 105), (int(round(x)), int(round(y))), p2, 1)
+
+            tip = (x + ux * 6.5 * size_mul, y + uy * 6.5 * size_mul)
+            left = (x - ux * 4.5 * size_mul + px * 3.5 * size_mul, y - uy * 4.5 * size_mul + py * 3.5 * size_mul)
+            right = (x - ux * 4.5 * size_mul - px * 3.5 * size_mul, y - uy * 4.5 * size_mul - py * 3.5 * size_mul)
             pygame.draw.polygon(surf, color, [tip, left, right])
 
             if self.show_vectors and speed > 1e-6:
@@ -355,6 +418,9 @@ class SwarmRenderer:
         paused: bool = False,
         forced_mode: Mode | None = None,
         return_rgb: bool | None = None,
+        edges: object | None = None,
+        fov_rad: float | None = None,
+        r_sense: float | None = None,
     ) -> np.ndarray | None:
         self._record_state(state, metrics)
 
@@ -374,12 +440,16 @@ class SwarmRenderer:
             self._draw_heatmap(target, state)
 
         pygame.draw.rect(target, _BORDER_COLOR, self.viewport_rect, 1)
+        if self.show_edges and edges is not None:
+            self._draw_edges(target, state, edges)
         self._draw_markers(target, state)
 
         if self.show_trails:
             self._draw_trails(target, state)
 
-        self._draw_agents(target, state)
+        self._draw_agents(target, state, fov_rad=fov_rad, r_sense=r_sense)
+        if self.show_wind:
+            self._draw_wind(target, state)
         self._draw_hud(target, state, metrics, paused, forced_mode)
 
         if want_rgb:
