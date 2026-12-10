@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass
-import math
+
 import numpy as np
 
 from bioswarm.core.config import SimConfig
@@ -15,15 +16,15 @@ from bioswarm.core.state import SimState
 
 @dataclass
 class SensingConfig:
-    topology_mode: str = "metric"   # "metric" | "topological"
-    k_topo: int = 7                 # topological nearest neighbors (typical 6-7 in starlings)
-    r_sense: float = 18.0           # max sensing/comm range
+    topology_mode: str = "metric"  # "metric" | "topological"
+    k_topo: int = 7  # topological nearest neighbors (typical 6-7 in starlings)
+    r_sense: float = 18.0  # max sensing/comm range
     fov_rad: float = 2.0 * math.pi  # full field of view; < 2*pi creates posterior blind zone
-    pos_noise_std: float = 0.0      # additive relative-position noise (m)
-    vel_noise_std: float = 0.0      # additive neighbor-velocity noise (m/s)
-    dropout_prob: float = 0.0       # probability a neighbor detection drops out
-    packet_loss_prob: float = 0.0   # probability a comm packet is lost
-    comm_delay_steps: int = 0       # integer step delay on neighbor state
+    pos_noise_std: float = 0.0  # additive relative-position noise (m)
+    vel_noise_std: float = 0.0  # additive neighbor-velocity noise (m/s)
+    dropout_prob: float = 0.0  # probability a neighbor detection drops out
+    packet_loss_prob: float = 0.0  # probability a comm packet is lost
+    comm_delay_steps: int = 0  # integer step delay on neighbor state
 
 
 @dataclass
@@ -41,7 +42,9 @@ class SensedNeighborIndex:
     def __init__(self, n_agents: int, edges: SensedEdges) -> None:
         self.n_agents = int(n_agents)
         self.edges = edges
-        self._dists = np.hypot(edges.dx, edges.dy) if edges.src.size > 0 else np.empty(0, dtype=np.float64)
+        self._dists = (
+            np.hypot(edges.dx, edges.dy) if edges.src.size > 0 else np.empty(0, dtype=np.float64)
+        )
 
     def query_pairs(self, r: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         if self.edges.src.size == 0:
@@ -55,7 +58,7 @@ class SensedNeighborIndex:
         if self.edges.src.size == 0:
             return np.empty(0, dtype=np.int64)
         mask = (self.edges.src == i) & (self._dists > 0.0) & (self._dists <= r)
-        return self.edges.dst[mask]
+        return np.asarray(self.edges.dst[mask], dtype=np.int64)
 
 
 class SensingModel:
@@ -182,7 +185,9 @@ def compute_sensed_flocking_force(
     )
 
     dv = edges.nbr_vel - state.vel[edges.src]
-    pair_f = cfg.flocking.c1_alpha * phi_a[:, None] * grad + cfg.flocking.c2_alpha * rho[:, None] * dv
+    pair_f = (
+        cfg.flocking.c1_alpha * phi_a[:, None] * grad + cfg.flocking.c2_alpha * rho[:, None] * dv
+    )
 
     np.add.at(f, edges.src, pair_f)
     f[~state.alive] = 0.0

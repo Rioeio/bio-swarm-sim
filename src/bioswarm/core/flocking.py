@@ -1,9 +1,20 @@
 import math
+from typing import overload
+
 import numpy as np
 from numba import njit
+
 from bioswarm.core.config import SimConfig
 from bioswarm.core.neighbors import NeighborIndex
 from bioswarm.core.state import SimState
+
+
+@overload
+def sigma_norm(z: float, eps: float = 0.1) -> float: ...
+@overload
+def sigma_norm(z: np.ndarray, eps: float = 0.1) -> np.ndarray: ...
+@overload
+def sigma_norm(z: np.ndarray | float, eps: float = 0.1) -> np.ndarray | float: ...
 
 
 def sigma_norm(z: np.ndarray | float, eps: float = 0.1) -> np.ndarray | float:
@@ -19,7 +30,15 @@ def sigma_grad(z: np.ndarray, eps: float = 0.1) -> np.ndarray:
         sq = float(np.sum(arr * arr))
         return arr / math.sqrt(1.0 + eps * sq)
     sq = np.sum(arr * arr, axis=-1, keepdims=True)
-    return arr / np.sqrt(1.0 + eps * sq)
+    return np.asarray(arr / np.sqrt(1.0 + eps * sq), dtype=np.float64)
+
+
+@overload
+def bump_function(z: float, h: float = 0.2) -> float: ...
+@overload
+def bump_function(z: np.ndarray, h: float = 0.2) -> np.ndarray: ...
+@overload
+def bump_function(z: np.ndarray | float, h: float = 0.2) -> np.ndarray | float: ...
 
 
 def bump_function(z: np.ndarray | float, h: float = 0.2) -> np.ndarray | float:
@@ -30,6 +49,35 @@ def bump_function(z: np.ndarray | float, h: float = 0.2) -> np.ndarray | float:
     out = np.where(in_flat, 1.0, out)
     out = np.where(in_cos, 0.5 * (1.0 + np.cos(np.pi * (arr - h) / (1.0 - h))), out)
     return float(out) if np.ndim(z) == 0 else out
+
+
+@overload
+def phi_alpha(
+    z: float,
+    r_alpha: float,
+    d_alpha: float,
+    a: float = 5.0,
+    b: float = 5.0,
+    h: float = 0.2,
+) -> float: ...
+@overload
+def phi_alpha(
+    z: np.ndarray,
+    r_alpha: float,
+    d_alpha: float,
+    a: float = 5.0,
+    b: float = 5.0,
+    h: float = 0.2,
+) -> np.ndarray: ...
+@overload
+def phi_alpha(
+    z: np.ndarray | float,
+    r_alpha: float,
+    d_alpha: float,
+    a: float = 5.0,
+    b: float = 5.0,
+    h: float = 0.2,
+) -> np.ndarray | float: ...
 
 
 def phi_alpha(

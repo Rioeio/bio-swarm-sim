@@ -1,5 +1,9 @@
 import time
+from typing import Any
+
 import numpy as np
+import pytest
+
 from bioswarm.core.config import load_config
 from bioswarm.core.engine import SwarmEngine
 from bioswarm.core.flocking import compute_olfati_saber_force
@@ -38,21 +42,21 @@ def run_scaling_benchmark(n_agents: int, n_steps: int) -> dict[str, float]:
     }
 
 
-def test_scaling_benchmarks() -> None:
+@pytest.fixture(scope="module", autouse=True)
+def _ensure_numba_warmup() -> None:
     _warmup_numba()
 
-    cases = [
+
+@pytest.mark.parametrize(
+    ("n_agents", "n_steps", "threshold_ms"),
+    [
         (50, 50, 5.0),
         (500, 30, 25.0),
         (5000, 10, 250.0),
-    ]
-
-    print()
-    for n_agents, n_steps, threshold_ms in cases:
-        res = run_scaling_benchmark(n_agents, n_steps)
-        print(
-            f"[Benchmark N={n_agents}] "
-            f"{res['ms_per_step']:.3f} ms/step (limit < {threshold_ms:.1f} ms), "
-            f"{res['agents_steps_per_sec']:.1f} agents*steps/s"
-        )
-        assert res["ms_per_step"] < threshold_ms
+    ],
+)
+def test_scaling_benchmarks(
+    benchmark: Any, n_agents: int, n_steps: int, threshold_ms: float
+) -> None:
+    res = benchmark(run_scaling_benchmark, n_agents, n_steps)
+    assert res["ms_per_step"] < threshold_ms

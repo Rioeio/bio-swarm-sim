@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from enum import IntEnum
+
 import numpy as np
+
 from bioswarm.core.config import SimConfig
 
 

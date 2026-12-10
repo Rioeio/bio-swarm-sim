@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
+
 import numpy as np
 
 
@@ -36,12 +37,20 @@ class CMAESOptimizer:
         if self.dim < 1:
             raise ValueError("Dimension must be >= 1")
         self.sigma = float(cfg.sigma0)
-        self.low = np.asarray(cfg.bounds_low, dtype=np.float64) if cfg.bounds_low is not None else None
-        self.high = np.asarray(cfg.bounds_high, dtype=np.float64) if cfg.bounds_high is not None else None
+        self.low = (
+            np.asarray(cfg.bounds_low, dtype=np.float64) if cfg.bounds_low is not None else None
+        )
+        self.high = (
+            np.asarray(cfg.bounds_high, dtype=np.float64) if cfg.bounds_high is not None else None
+        )
         self.max_iters = int(cfg.max_iters)
         self.rng = np.random.default_rng(cfg.seed)
 
-        self.lam = int(cfg.popsize) if cfg.popsize is not None else 4 + int(math.floor(3.0 * math.log(self.dim + 1)))
+        self.lam = (
+            int(cfg.popsize)
+            if cfg.popsize is not None
+            else 4 + int(math.floor(3.0 * math.log(self.dim + 1)))
+        )
         self.mu = max(1, self.lam // 2)
 
         raw_w = math.log(self.mu + 0.5) - np.log(np.arange(1, self.mu + 1, dtype=np.float64))
@@ -50,7 +59,9 @@ class CMAESOptimizer:
 
         n = float(self.dim)
         self.c_sigma = (self.mu_eff + 2.0) / (n + self.mu_eff + 5.0)
-        self.d_sigma = 1.0 + 2.0 * max(0.0, math.sqrt((self.mu_eff - 1.0) / (n + 1.0)) - 1.0) + self.c_sigma
+        self.d_sigma = (
+            1.0 + 2.0 * max(0.0, math.sqrt((self.mu_eff - 1.0) / (n + 1.0)) - 1.0) + self.c_sigma
+        )
         self.c_c = (4.0 + self.mu_eff / n) / (n + 4.0 + 2.0 * self.mu_eff / n)
         self.c_1 = 2.0 / ((n + 1.3) ** 2 + self.mu_eff)
         self.c_mu = min(
@@ -100,7 +111,8 @@ class CMAESOptimizer:
 
         norm_ps = float(np.linalg.norm(self.p_sigma))
         h_sig = float(
-            norm_ps / math.sqrt(max(1.0 - (1.0 - self.c_sigma) ** 2, 1e-12)) < (1.4 + 2.0 / (self.dim + 1.0)) * self.chi_n
+            norm_ps / math.sqrt(max(1.0 - (1.0 - self.c_sigma) ** 2, 1e-12))
+            < (1.4 + 2.0 / (self.dim + 1.0)) * self.chi_n
         )
         self.p_c = (1.0 - self.c_c) * self.p_c + h_sig * math.sqrt(
             self.c_c * (2.0 - self.c_c) * self.mu_eff

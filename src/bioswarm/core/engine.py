@@ -1,5 +1,8 @@
 from collections.abc import Callable
+from typing import Any
+
 import numpy as np
+
 from bioswarm.core.config import SimConfig
 from bioswarm.core.flocking import compute_olfati_saber_force
 from bioswarm.core.neighbors import NeighborIndex, build_neighbor_index
@@ -7,7 +10,7 @@ from bioswarm.core.pheromone import PheromoneField
 from bioswarm.core.sensing import SensedEdges, SensedNeighborIndex, SensingConfig, SensingModel
 from bioswarm.core.state import SimState, create_initial_state
 
-ForceCallback = Callable[[SimState, NeighborIndex, SimConfig], np.ndarray]
+ForceCallback = Callable[[SimState, Any, SimConfig], np.ndarray]
 
 
 def _clip_norm(arr: np.ndarray, max_norm: float) -> np.ndarray:
@@ -68,14 +71,10 @@ class SwarmEngine:
             SensingModel(sensing_cfg, seed=cfg.seed) if sensing_cfg is not None else None
         )
         self.last_sensed_edges: SensedEdges | None = None
-        self.force_fn: ForceCallback = (
-            force_fn if force_fn is not None else self._default_force
-        )
+        self.force_fn: ForceCallback = force_fn if force_fn is not None else self._default_force
 
     @staticmethod
-    def _default_force(
-        state: SimState, neighbors: NeighborIndex, cfg: SimConfig
-    ) -> np.ndarray:
+    def _default_force(state: SimState, neighbors: NeighborIndex, cfg: SimConfig) -> np.ndarray:
         return compute_olfati_saber_force(state, neighbors, cfg)
 
     def set_force_callback(self, fn: ForceCallback) -> None:
@@ -107,7 +106,9 @@ class SwarmEngine:
         if self.sensing_model is not None:
             edges = self.sensing_model.observe_neighbors(self.state, self.cfg)
             self.last_sensed_edges = edges
-            neighbors: NeighborIndex | SensedNeighborIndex = SensedNeighborIndex(self.state.N, edges)
+            neighbors: NeighborIndex | SensedNeighborIndex = SensedNeighborIndex(
+                self.state.N, edges
+            )
         else:
             neighbors = build_neighbor_index(
                 self.state.pos,

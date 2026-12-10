@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import math
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
 import numpy as np
 from scipy.spatial import cKDTree
 
 from bioswarm.core.flocking import bump_function, phi_alpha, sigma_grad, sigma_norm
+
+if TYPE_CHECKING:
+    from bioswarm.core.config import SimConfig
 
 
 @dataclass
@@ -24,9 +29,13 @@ class WindField:
         base = np.broadcast_to(np.asarray(self.steady, dtype=np.float64), (n, 3)).copy()
         if self.gust_amp <= 0.0:
             return base
-        phase = 2.0 * math.pi * (self.gust_freq_hz * time + pos[:, 0] / max(self.gust_wavelength, 1e-6))
+        phase = (
+            2.0 * math.pi * (self.gust_freq_hz * time + pos[:, 0] / max(self.gust_wavelength, 1e-6))
+        )
         gust_x = self.gust_amp * np.sin(phase)
-        gust_y = 0.5 * self.gust_amp * np.cos(0.7 * phase + pos[:, 1] / max(self.gust_wavelength, 1e-6))
+        gust_y = (
+            0.5 * self.gust_amp * np.cos(0.7 * phase + pos[:, 1] / max(self.gust_wavelength, 1e-6))
+        )
         gust_z = 0.25 * self.gust_amp * np.sin(1.3 * phase)
         base[:, 0] += gust_x
         base[:, 1] += gust_y
@@ -70,11 +79,13 @@ class QuadrotorSwarm3D:
         n = cfg.n_agents
         wx, wy, wz = cfg.world_size
 
-        self.pos = np.column_stack((
-            self.rng.uniform(0.3 * wx, 0.7 * wx, size=n),
-            self.rng.uniform(0.3 * wy, 0.7 * wy, size=n),
-            self.rng.uniform(max(5.0, cfg.z_ref - 8.0), min(wz - 5.0, cfg.z_ref + 8.0), size=n),
-        )).astype(np.float64)
+        self.pos = np.column_stack(
+            (
+                self.rng.uniform(0.3 * wx, 0.7 * wx, size=n),
+                self.rng.uniform(0.3 * wy, 0.7 * wy, size=n),
+                self.rng.uniform(max(5.0, cfg.z_ref - 8.0), min(wz - 5.0, cfg.z_ref + 8.0), size=n),
+            )
+        ).astype(np.float64)
         self.vel = self.rng.normal(0.0, 0.5, size=(n, 3)).astype(np.float64)
         self.alive = np.ones(n, dtype=bool)
         # Specific thrust vector T/m initialized to hover [0, 0, g]
@@ -148,7 +159,9 @@ class QuadrotorSwarm3D:
                     np.add.at(cmd, src, pair_f)
 
         # Gentle altitude-layer hold
-        cmd[:, 2] += self.cfg.kz_p * (self.cfg.z_ref - self.pos[:, 2]) - self.cfg.kz_d * self.vel[:, 2]
+        cmd[:, 2] += (
+            self.cfg.kz_p * (self.cfg.z_ref - self.pos[:, 2]) - self.cfg.kz_d * self.vel[:, 2]
+        )
         cmd[~self.alive] = 0.0
         return cmd
 
@@ -206,17 +219,22 @@ class QuadrotorSwarm3D:
 class QuadrotorEngineAdapter:
     """Adapter exposing QuadrotorSwarm3D through the 2D SimState/SwarmEngine interface."""
 
-    def __init__(self, quad_cfg: QuadrotorConfig, sim_cfg: object | None = None) -> None:
+    def __init__(self, quad_cfg: QuadrotorConfig, sim_cfg: SimConfig | None = None) -> None:
         from bioswarm.core.config import NeighborsConfig, SimConfig, SimParams, WorldConfig
 
         self.quad = QuadrotorSwarm3D(quad_cfg)
+        self.cfg: SimConfig
         if sim_cfg is None:
             wx, wy, _ = quad_cfg.world_size
             self.cfg = SimConfig(
                 seed=quad_cfg.seed,
                 world=WorldConfig(width=wx, height=wy, boundary="walled"),
-                sim=SimParams(dt=quad_cfg.dt, n_agents=quad_cfg.n_agents, max_speed=quad_cfg.max_speed),
-                neighbors=NeighborsConfig(r_interact=quad_cfg.r_interact, r_desired=quad_cfg.r_desired),
+                sim=SimParams(
+                    dt=quad_cfg.dt, n_agents=quad_cfg.n_agents, max_speed=quad_cfg.max_speed
+                ),
+                neighbors=NeighborsConfig(
+                    r_interact=quad_cfg.r_interact, r_desired=quad_cfg.r_desired
+                ),
             )
         else:
             self.cfg = sim_cfg

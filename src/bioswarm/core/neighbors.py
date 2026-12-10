@@ -1,11 +1,14 @@
 import math
+
 import numpy as np
 from numba import njit
 from scipy.spatial import cKDTree
 
 
 @njit(cache=True)
-def _build_grid_hash(pos: np.ndarray, alive_idx: np.ndarray, cell_w: float, cell_h: float, nx: int, ny: int) -> tuple[np.ndarray, np.ndarray]:
+def _build_grid_hash(
+    pos: np.ndarray, alive_idx: np.ndarray, cell_w: float, cell_h: float, nx: int, ny: int
+) -> tuple[np.ndarray, np.ndarray]:
     head = np.full(nx * ny, -1, dtype=np.int64)
     nxt = np.full(alive_idx.shape[0], -1, dtype=np.int64)
     for k in range(alive_idx.shape[0]):
@@ -281,7 +284,13 @@ class NeighborIndex:
         )
 
     def query_radius(self, i: int, r: float) -> np.ndarray:
-        if i < 0 or i >= self.pos.shape[0] or not self.alive[i] or r <= 0.0 or self.alive_idx.size < 2:
+        if (
+            i < 0
+            or i >= self.pos.shape[0]
+            or not self.alive[i]
+            or r <= 0.0
+            or self.alive_idx.size < 2
+        ):
             return np.empty(0, dtype=np.int64)
 
         w, h = self.world_size
@@ -297,14 +306,14 @@ class NeighborIndex:
             cand = self.alive_idx[np.asarray(hits, dtype=np.int64)]
             cand = cand[cand != i]
             if cand.size == 0:
-                return cand
+                return np.asarray(cand, dtype=np.int64)
             dx = self.pos[cand, 0] - self.pos[i, 0]
             dy = self.pos[cand, 1] - self.pos[i, 1]
             if self._toroidal:
                 dx -= w * np.round(dx / w)
                 dy -= h * np.round(dy / h)
             d2 = dx * dx + dy * dy
-            return cand[(d2 > 0.0) & (d2 <= r * r)]
+            return np.asarray(cand[(d2 > 0.0) & (d2 <= r * r)], dtype=np.int64)
 
         # Vectorized fallback for single-agent query in hash mode
         dx = self.pos[self.alive_idx, 0] - self.pos[i, 0]
@@ -313,9 +322,14 @@ class NeighborIndex:
             dx -= w * np.round(dx / w)
             dy -= h * np.round(dy / h)
         d2 = dx * dx + dy * dy
-        return self.alive_idx[(self.alive_idx != i) & (d2 > 0.0) & (d2 <= r * r)]
+        return np.asarray(
+            self.alive_idx[(self.alive_idx != i) & (d2 > 0.0) & (d2 <= r * r)],
+            dtype=np.int64,
+        )
 
-    def query_knn(self, k: int, r_max: float | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def query_knn(
+        self, k: int, r_max: float | None = None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Return directed edges (src, dst, dx, dy) for up to k nearest alive neighbors."""
         n_alive = self.alive_idx.size
         if n_alive < 2 or k <= 0:

@@ -3,6 +3,7 @@ from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import connected_components, laplacian
 from scipy.sparse.linalg import eigsh
 from scipy.spatial import cKDTree
+
 from bioswarm.core.config import SimConfig
 from bioswarm.core.neighbors import build_neighbor_index
 from bioswarm.core.state import SimState
@@ -234,11 +235,14 @@ def compute_metrics(state: SimState, cfg: SimConfig) -> dict[str, float | int]:
         "collision_count": collision_count(
             state.pos, state.alive, cfg.sim.r_collision, world_size, boundary
         ),
-        "min_separation": minimum_separation(
-            state.pos, state.alive, world_size, boundary
-        ),
+        "min_separation": minimum_separation(state.pos, state.alive, world_size, boundary),
         "coverage_fraction": coverage_fraction(state.visited),
         "lattice_energy": lattice_energy(
-            state.pos, state.alive, cfg.neighbors.r_desired, cfg.neighbors.r_interact, world_size, boundary
+            state.pos,
+            state.alive,
+            cfg.neighbors.r_desired,
+            cfg.neighbors.r_interact,
+            world_size,
+            boundary,
         ),
     }

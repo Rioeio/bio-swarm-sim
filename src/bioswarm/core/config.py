@@ -1,7 +1,8 @@
-from dataclasses import asdict, dataclass, field
 import hashlib
 import json
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
 import yaml
 
 
@@ -92,7 +93,7 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config.yaml"
 
 def load_config(path: str | Path | None = None) -> SimConfig:
     target = DEFAULT_CONFIG_PATH if path is None else Path(path)
-    with open(target, "r", encoding="utf-8") as f:
+    with open(target, encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
 
     world = WorldConfig(**raw.get("world", {}))
@@ -130,8 +131,12 @@ def validate_config(cfg: SimConfig) -> None:
         raise ValueError("sim.max_speed, max_accel must be > 0 and damping >= 0")
     if cfg.neighbors.r_desired <= 0.0 or cfg.neighbors.r_interact < cfg.neighbors.r_desired:
         raise ValueError("neighbors must satisfy 0 < r_desired <= r_interact")
-    if cfg.world.boundary == "toroidal" and cfg.neighbors.r_interact >= 0.5 * min(cfg.world.width, cfg.world.height):
-        raise ValueError("neighbors.r_interact must be < 0.5 * min(width, height) for toroidal minimum-image")
+    if cfg.world.boundary == "toroidal" and cfg.neighbors.r_interact >= 0.5 * min(
+        cfg.world.width, cfg.world.height
+    ):
+        raise ValueError(
+            "neighbors.r_interact must be < 0.5 * min(width, height) for toroidal minimum-image"
+        )
     if cfg.pheromone.grid_w < 2 or cfg.pheromone.grid_h < 2:
         raise ValueError("pheromone.grid_w and grid_h must be >= 2")
     if cfg.pheromone.diffusion < 0.0 or cfg.pheromone.decay < 0.0:
@@ -143,7 +148,9 @@ def validate_config(cfg: SimConfig) -> None:
     if denom > 0.0 and cfg.sim.dt > 1.0 / denom:
         raise ValueError(f"sim.dt={cfg.sim.dt} exceeds pheromone max_stable_dt={1.0 / denom:.6g}")
     if cfg.behaviors.threat_detect_radius >= cfg.behaviors.threat_clear_radius:
-        raise ValueError("behaviors.threat_detect_radius must be < threat_clear_radius for hysteresis")
+        raise ValueError(
+            "behaviors.threat_detect_radius must be < threat_clear_radius for hysteresis"
+        )
     if cfg.flocking.c1_gamma < 0.0 or cfg.flocking.c2_gamma < 0.0:
         raise ValueError("flocking.c1_gamma and c2_gamma must be >= 0")
 
