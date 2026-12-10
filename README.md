@@ -73,7 +73,7 @@ flowchart LR
 
 ## Installation & Quickstart
 
-The suite currently contains <!-- BEGIN:TEST_COUNT -->98<!-- END:TEST_COUNT --> automated tests.
+The suite currently contains <!-- BEGIN:TEST_COUNT -->101<!-- END:TEST_COUNT --> automated tests.
 
 ```bash
 # 1. Install package with all extras (or use pip install -r requirements-lock.txt for exact pins)
@@ -162,9 +162,9 @@ Benchmarked after Numba JIT warmup (`tests/test_benchmarks.py`):
 <!-- BEGIN:BENCHMARK_TABLE -->
 | Agents ($N$) | Steps | Mean Step Time (ms) | Throughput (agent-steps/s) |
 | :---: | :---: | :---: | :---: |
-| 50 | 50 | 0.200 | 249,945 |
-| 500 | 30 | 1.416 | 353,166 |
-| 5,000 | 10 | 41.790 | 119,644 |
+| 50 | 50 | 0.235 | 213,085 |
+| 500 | 30 | 1.254 | 398,865 |
+| 5,000 | 10 | 41.679 | 119,964 |
 <!-- END:BENCHMARK_TABLE -->
 
 ## Generated Figures
@@ -190,7 +190,7 @@ Benchmarked after Numba JIT warmup (`tests/test_benchmarks.py`):
 ## Validity, Scope & CI
 
 - **Model Validity & Limitations:** See [`docs/VALIDITY.md`](docs/VALIDITY.md) for a breakdown of what is verified against analytical theory/published benchmarks, what remains heuristic/contested, and known modeling simplifications.
-- **Continuous Integration:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full <!-- BEGIN:TEST_COUNT -->98<!-- END:TEST_COUNT -->-test `pytest` suite and benchmark regression checks on every push and pull request to `main`.
+- **Continuous Integration:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full <!-- BEGIN:TEST_COUNT -->101<!-- END:TEST_COUNT -->-test `pytest` suite and benchmark regression checks on every push and pull request to `main`.
 - **Civilian & Academic Scope:** Strictly focused on search-and-rescue, environmental coverage, and collision-free collective navigation.
 
 ---
@@ -215,9 +215,9 @@ bio-swarm-sim/
 │   ├── INTERFACES.md       # Shared interface & schema contract
 │   ├── VALIDITY.md         # Verified, contested, and simplified modeling assumptions
 │   ├── figures/            # Demo GIF, metrics JSON, and Tier 1-3 scientific plots
+│   ├── research/           # Unified synthesis (SYNTHESIS.md), technical audit (09_audit.md), and index
 │   └── results/            # Parallel sweep outputs (CSV & Parquet)
-├── research/               # Ethology, collective motion, Olfati-Saber, stigmergy, Phase 1-6 study specs & syntheses
-├── web/                    # Standalone interactive HTML5/Canvas browser simulator (index.html)
+├── web/                    # Standalone illustrative JS browser demo (index.html)
 ├── CITATION.cff            # Citation metadata
 ├── LICENSE                 # MIT License
 ├── Makefile                # One-command test, demo, plots, and sweep targets

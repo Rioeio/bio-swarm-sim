@@ -145,25 +145,31 @@ class TestSearchBehavior:
         assert force[0, 0] < 0.0
         assert force[0, 1] < 0.0
 
-    def test_search_increases_coverage_fraction(self):
-        cfg = SimConfig(
-            world=WorldConfig(width=150.0, height=150.0, boundary="toroidal"),
-            sim=SimParams(dt=0.05, n_agents=20, max_speed=12.0, max_accel=25.0),
-        )
-        arb = ModeArbitrator(forced_mode=Mode.SEARCH)
-        engine = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb))
-        # Start all agents clustered near center so initial coverage is small
-        rng = np.random.default_rng(7)
-        engine.state.pos = 75.0 + rng.uniform(-5.0, 5.0, size=(20, 2))
+    def test_search_increases_coverage_in_100pct_of_seeds(self) -> None:
+        seeds = range(10)
+        successes = 0
+        for seed in seeds:
+            cfg = SimConfig(
+                seed=seed,
+                world=WorldConfig(width=150.0, height=150.0, boundary="toroidal"),
+                sim=SimParams(dt=0.05, n_agents=20, max_speed=12.0, max_accel=25.0),
+            )
+            arb = ModeArbitrator(forced_mode=Mode.SEARCH)
+            engine = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb))
+            rng = np.random.default_rng(seed)
+            engine.state.pos = 75.0 + rng.uniform(-5.0, 5.0, size=(20, 2))
 
-        engine.step()
-        cov_start = coverage_fraction(engine.state.visited)
-
-        for _ in range(250):
             engine.step()
-        cov_end = coverage_fraction(engine.state.visited)
+            cov_start = coverage_fraction(engine.state.visited)
 
-        assert cov_end > cov_start + 0.10
+            for _ in range(250):
+                engine.step()
+            cov_end = coverage_fraction(engine.state.visited)
+
+            if cov_end > cov_start + 0.10:
+                successes += 1
+
+        assert successes == 10
 
 
 # ---------------------------------------------------------------------------
@@ -172,33 +178,39 @@ class TestSearchBehavior:
 
 
 class TestEncircleBehavior:
-    def test_converges_near_encircle_radius_around_moving_target(self):
-        cfg = SimConfig(
-            world=WorldConfig(width=200.0, height=200.0, boundary="walled"),
-            sim=SimParams(dt=0.02, n_agents=16, max_speed=14.0, max_accel=30.0),
-            behaviors=BehaviorsConfig(encircle_radius=25.0, encircle_gain=3.0, encircle_tangential_speed=5.0),
-        )
-        arb = ModeArbitrator(forced_mode=Mode.ENCIRCLE)
-        engine = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb))
+    def test_encircle_converges_in_90pct_of_seeds(self) -> None:
+        seeds = range(10)
+        successes = 0
+        for seed in seeds:
+            cfg = SimConfig(
+                seed=seed,
+                world=WorldConfig(width=200.0, height=200.0, boundary="walled"),
+                sim=SimParams(dt=0.02, n_agents=16, max_speed=14.0, max_accel=30.0),
+                behaviors=BehaviorsConfig(encircle_radius=25.0, encircle_gain=3.0, encircle_tangential_speed=5.0),
+            )
+            arb = ModeArbitrator(forced_mode=Mode.ENCIRCLE)
+            engine = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb))
 
-        rng = np.random.default_rng(11)
-        target_start = np.array([80.0, 80.0], dtype=np.float64)
-        target_vel = np.array([2.5, 1.5], dtype=np.float64)
-        engine.state.target_pos = target_start.copy()
-        engine.state.target_vel = target_vel.copy()
+            rng = np.random.default_rng(seed)
+            target_start = np.array([80.0, 80.0], dtype=np.float64)
+            target_vel = np.array([2.5, 1.5], dtype=np.float64)
+            engine.state.target_pos = target_start.copy()
+            engine.state.target_vel = target_vel.copy()
 
-        angles = np.linspace(0.0, 2.0 * math.pi, 16, endpoint=False)
-        radii = rng.uniform(10.0, 45.0, size=16)
-        engine.state.pos = target_start + np.column_stack((radii * np.cos(angles), radii * np.sin(angles)))
-        engine.state.vel = np.zeros((16, 2), dtype=np.float64)
+            angles = np.linspace(0.0, 2.0 * math.pi, 16, endpoint=False)
+            radii = rng.uniform(10.0, 45.0, size=16)
+            engine.state.pos = target_start + np.column_stack((radii * np.cos(angles), radii * np.sin(angles)))
+            engine.state.vel = np.zeros((16, 2), dtype=np.float64)
 
-        for _ in range(300):
-            engine.state.target_pos += target_vel * cfg.sim.dt
-            engine.step()
+            for _ in range(300):
+                engine.state.target_pos += target_vel * cfg.sim.dt
+                engine.step()
 
-        dists = np.linalg.norm(engine.state.pos - engine.state.target_pos[None, :], axis=1)
-        assert np.mean(dists) == pytest.approx(cfg.behaviors.encircle_radius, abs=2.5)
-        assert np.std(dists) < 2.5
+            dists = np.linalg.norm(engine.state.pos - engine.state.target_pos[None, :], axis=1)
+            if abs(float(np.mean(dists)) - cfg.behaviors.encircle_radius) <= 2.5 and float(np.std(dists)) < 2.5:
+                successes += 1
+
+        assert successes >= 9
 
     def test_no_id_based_slots_permutation_equivariance(self):
         cfg = SimConfig(
@@ -307,27 +319,34 @@ class TestEvadeBehavior:
 
 
 class TestShelterBehavior:
-    def test_agents_converge_within_shelter_radius(self):
-        cfg = SimConfig(
-            world=WorldConfig(width=200.0, height=200.0, boundary="walled"),
-            sim=SimParams(dt=0.02, n_agents=15, max_speed=14.0, max_accel=30.0),
-            behaviors=BehaviorsConfig(shelter_gain=2.5, shelter_radius=15.0),
-        )
-        arb = ModeArbitrator(forced_mode=Mode.SHELTER)
-        engine = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb))
+    def test_shelter_converges_in_100pct_of_seeds(self) -> None:
+        seeds = range(10)
+        successes = 0
+        for seed in seeds:
+            cfg = SimConfig(
+                seed=seed,
+                world=WorldConfig(width=200.0, height=200.0, boundary="walled"),
+                sim=SimParams(dt=0.02, n_agents=15, max_speed=14.0, max_accel=30.0),
+                behaviors=BehaviorsConfig(shelter_gain=2.5, shelter_radius=15.0),
+            )
+            arb = ModeArbitrator(forced_mode=Mode.SHELTER)
+            engine = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb))
 
-        rng = np.random.default_rng(55)
-        shelter = np.array([100.0, 100.0], dtype=np.float64)
-        engine.state.shelter_pos = shelter.copy()
-        angles = rng.uniform(0.0, 2.0 * math.pi, size=15)
-        radii = rng.uniform(35.0, 65.0, size=15)
-        engine.state.pos = shelter + np.column_stack((radii * np.cos(angles), radii * np.sin(angles)))
+            rng = np.random.default_rng(seed)
+            shelter = np.array([100.0, 100.0], dtype=np.float64)
+            engine.state.shelter_pos = shelter.copy()
+            angles = rng.uniform(0.0, 2.0 * math.pi, size=15)
+            radii = rng.uniform(35.0, 65.0, size=15)
+            engine.state.pos = shelter + np.column_stack((radii * np.cos(angles), radii * np.sin(angles)))
 
-        for _ in range(300):
-            engine.step()
+            for _ in range(300):
+                engine.step()
 
-        dists = np.linalg.norm(engine.state.pos - shelter[None, :], axis=1)
-        assert np.all(dists <= cfg.behaviors.shelter_radius)
+            dists = np.linalg.norm(engine.state.pos - shelter[None, :], axis=1)
+            if np.all(dists <= cfg.behaviors.shelter_radius):
+                successes += 1
+
+        assert successes == 10
 
 
 # ---------------------------------------------------------------------------

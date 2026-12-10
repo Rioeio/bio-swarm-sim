@@ -47,14 +47,19 @@ def test_gossip_multihop_propagation_and_isolation_max_20():
     assert eng.state.mode[5] != int(Mode.ENCIRCLE)
 
 
-def test_gossip_runs_under_packet_loss_and_ttl_expiry():
-    cfg = SimConfig(seed=5, sim=SimParams(n_agents=16, dt=0.02))
-    scfg = SensingConfig(r_sense=20.0, packet_loss_prob=0.15, comm_delay_steps=1)
-    arb = GossipModeArbitrator(n_agents=16, ttl=0.5, max_hops=4)
-    eng = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb), sensing_cfg=scfg)
+def test_gossip_runs_under_packet_loss_in_100pct_of_seeds() -> None:
+    seeds = range(10)
+    successes = 0
+    for seed in seeds:
+        cfg = SimConfig(seed=seed, sim=SimParams(n_agents=16, dt=0.02))
+        scfg = SensingConfig(r_sense=20.0, packet_loss_prob=0.15, comm_delay_steps=1)
+        arb = GossipModeArbitrator(n_agents=16, ttl=0.5, max_hops=4)
+        eng = SwarmEngine(cfg, force_fn=make_behavior_force_callback(arb), sensing_cfg=scfg)
 
-    for _ in range(30):
-        eng.step()
+        for _ in range(30):
+            eng.step()
 
-    assert np.all(np.isfinite(eng.state.pos))
-    assert np.all(np.isfinite(eng.state.vel))
+        if np.all(np.isfinite(eng.state.pos)) and np.all(np.isfinite(eng.state.vel)):
+            successes += 1
+
+    assert successes == 10

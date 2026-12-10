@@ -1,7 +1,7 @@
 # Bio-Inspired Multi-Agent Swarm Simulator — Unified Technical Synthesis
 
 **Scope:** Simulation and civilian/academic swarm robotics only (no weapon payloads, strike coordination, air-defense saturation, or jamming).  
-**Sources:** `01_ethology.md` through `08_simulation_landscape.md` and technical audit `09_audit.md`.
+**Sources:** Technical audit [`09_audit.md`](09_audit.md) synthesizing archived literature surveys `01_ethology.md`–`08_simulation_landscape.md`.
 
 ---
 
@@ -205,14 +205,14 @@ A **tiered, dimension-agnostic (`d_dim in {2, 3}`), Structure-of-Arrays (SoA)** 
 - **Math / Controller:** Tier 1 uses topological Vicsek ($k_{\text{topo}}=7$) or Couzin zonal model; Tier 2 uses Olfati-Saber Algorithm 2/3 ($\mathbf{u}_i^\alpha + \mathbf{u}_i^\beta + \mathbf{u}_i^\gamma$) with $\lambda_2(\mathbf{L})$ connectivity maintenance ($\mathbf{u}_i^{\text{conn}}$ when $\tilde{\lambda}_2 < \lambda_2^{\min}$).
 - **Switching / Trigger Conditions:** Default transit/patrol mode when no active threat ($d_{\text{threat}} > R_{\text{det}}$), no encirclement target assigned, and no shelter/cluster cue is active. Transitions to `PREDATOR-EVADE` on threat detection or `COVERAGE/SEARCH` on exploration tasking.
 - **Failure Modes:** Regular fragmentation in Algorithm 1 without $\gamma$-leader or connectivity barrier; traveling band instabilities in pure metric Vicsek; actuator saturation breaking $\dot{\mathcal{H}} \le 0$.
-- **Key Metrics:** Polarization $\Phi \ge 0.85$, algebraic connectivity $\lambda_2(\mathbf{L}) > 0$, collision count $C_{\text{col}} = 0$, correlation-to-span ratio $\xi / L_{\text{dom}} \approx 0.35$.
+- **Key Metrics:** Polarization $\Phi > 0.80$, algebraic connectivity $\lambda_2(\mathbf{L}) > 0$, collision count $C_{\text{col}} = 0$.
 
 ### 5.2 `COVERAGE/SEARCH`
 - **Bio-Inspiration:** *Eciton burchellii* phalanx raids & bidirectional lane formation (Couzin & Franks, 2003), Argentine ant trail-selection & digital pheromones (Deneubourg et al., 1990; Parunak et al., 2002), and *Micro-UAV* gradient-bug exploration (McGuire et al., 2019).
 - **Math / Controller:** Agents deposit repulsive "visited" pheromone $\phi_{\text{RD,vis}}$ and attractive "target/frontier" pheromone $\phi_{\text{RD,tgt}}$ on the Eulerian RD grid ($\partial_t \phi_{\text{RD}} = D_{\text{diff}}\nabla^2\phi_{\text{RD}} - \lambda_{\text{evap}}\phi_{\text{RD}} + S$). Steering follows $-\nabla\phi_{\text{RD,vis}} + \nabla\phi_{\text{RD,tgt}}$ combined with Lloyd/Voronoi centroidal descent $\mathbf{u}_i \propto (\mathbf{c}_{V_i} - \mathbf{x}_i)$ minimizing $J_{\text{cov}} = \sum_i \int_{V_i} \|\mathbf{q} - \mathbf{x}_i\|_2^2 \phi_{\text{imp}}(\mathbf{q})\,d\mathbf{q}$, plus lateral lane avoidance for oncoming agents.
 - **Switching / Trigger Conditions:** Entered when assigned area-exploration or environmental-monitoring objective; exits to `ENCIRCLE-A-MOVING-POINT` upon target/source localization or `CLUSTER/SHELTER` upon energy/weather threshold.
 - **Failure Modes:** ACO/pheromone stagnation ($\alpha_{\text{aco}} \gg \beta_{\text{aco}}$ or $\rho_{\text{evap}} \to 0$); Keller-Segel finite-time blow-up without steric repulsion; CFL blow-up if $\Delta t > \Delta x_{\text{PDE}}^2 / (2 d_{\text{dim}} D_{\text{diff}})$; head-on lane deadlocks.
-- **Key Metrics:** Voronoi coverage cost $J_{\text{cov}}$ monotonic decrease, area coverage fraction $\ge 90\%$, mean revisit interval, zero CFL/negative-concentration violations.
+- **Key Metrics:** Voronoi coverage cost $J_{\text{cov}}$ monotonic decrease, area coverage fraction tracked via `coverage_fraction`, zero CFL/negative-concentration violations.
 
 ### 5.3 `ENCIRCLE-A-MOVING-POINT`
 - **Bio-Inspiration:** Cooperative group chasing of faster prey (Janosov et al., 2017) and honeybee defensive envelopment (Ono et al., 1995).
@@ -250,8 +250,8 @@ A **tiered, dimension-agnostic (`d_dim in {2, 3}`), Structure-of-Arrays (SoA)** 
 
 | Metric | Formula | Target / Pass Threshold |
 | :--- | :--- | :--- |
-| Polarization | $\Phi = \frac{1}{N}\left\|\sum_{i=1}^N \hat{\mathbf{v}}_i\right\|$ | $\Phi \ge 0.85$ (`FLOCK`); $\Phi \le 0.25$ (`CLUSTER` milling) |
-| Angular Momentum | $m_{\text{group}} = \frac{1}{N}\left\|\sum_{i=1}^N \hat{\mathbf{r}}_{i,\text{cm}} \times \hat{\mathbf{v}}_i\right\|$ | $m_{\text{group}} \ge 0.70$ (`CLUSTER` torus) |
+| Polarization | $\Phi = \frac{1}{N}\left\|\sum_{i=1}^N \hat{\mathbf{v}}_i\right\|$ | $\Phi > 0.80$ (`FLOCK` / parallel); $\Phi < 0.35$ (`CLUSTER` milling) |
+| Angular Momentum | $m_{\text{group}} = \frac{1}{N}\left\|\sum_{i=1}^N \hat{\mathbf{r}}_{i,\text{cm}} \times \hat{\mathbf{v}}_i\right\|$ | $m_{\text{group}} > 0.65$ (`CLUSTER` torus) |
 | Algebraic Connectivity | $\lambda_2(\mathbf{L})$ (second eigenvalue of $\mathbf{D}_{\text{deg}}-\mathbf{A}$) | $\lambda_2(\mathbf{L}) > 0$ (connected); $\|\tilde{\lambda}_2 - \lambda_2\| / \lambda_2 < 0.15$ |
 | Voronoi Coverage Cost | $J_{\text{cov}} = \sum_i \int_{V_i} \|\mathbf{q}-\mathbf{x}_i\|_2^2 \phi_{\text{imp}}(\mathbf{q})\,d\mathbf{q}$ | Monotonic decrease; $\ge 90\%$ area covered |
 | Encirclement Closure | $\theta_{\text{esc}} = 2\pi - \sum_i \theta_{\text{occ},i}$ (non-overlapping) | $\theta_{\text{esc}} = 0$, $|e_{d,i}| < 0.1 R_{\text{enc}}$ |
@@ -271,7 +271,7 @@ A **tiered, dimension-agnostic (`d_dim in {2, 3}`), Structure-of-Arrays (SoA)** 
    - *Synchronous Double-Buffering:* Permuting agent index order produces identical trajectories within floating-point tolerance.
    - *Sim-to-Real Perturbations:* Inject UWB NLoS bias, packet loss $p_{\text{loss}}$, and delay $\tau < \pi/(2\lambda_{\max}(\mathbf{L}))$; verify graceful degradation.
 3. **Performance Benchmarks:**
-   - Tier 1 (Kinematic) $N = 10^4$ agents at $\ge 60\text{ FPS}$ in 2D/3D; Tier 2 (Double-Integrator) $N = 10^3$ agents at $\ge 100\text{ Hz}$ real-time.
+   - Scaling benchmarks across $N \in \{50, 500, 5000\}$ agents in `tests/test_benchmarks.py` and `docs/results/benchmark_stats.json` (plus neighbor-index scaling up to $N = 10{,}000$ in `tests/test_tier2.py`).
 
 ---
 

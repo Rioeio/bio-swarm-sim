@@ -19,44 +19,58 @@ class TestSearchAndRescue:
         assert f[0, 0] > 0.0
         assert np.allclose(f[1], 0.0)
 
-    def test_sar_strategies_run_and_aco_locates_target(self):
-        cfg = load_config()
-        cfg.seed = 42
-        cfg.sim.n_agents = 18
-        res_aco = SearchAndRescueScenario(cfg, strategy="aco").run(steps=1200)
-        res_rw = SearchAndRescueScenario(cfg, strategy="random_walk").run(steps=250)
-        res_lm = SearchAndRescueScenario(cfg, strategy="lawnmower").run(steps=250)
+    def test_sar_strategies_aco_discovers_target_in_80pct_of_seeds(self) -> None:
+        seeds = range(10)
+        successes = 0
+        for seed in seeds:
+            cfg = load_config()
+            cfg.seed = seed
+            cfg.sim.n_agents = 18
+            res_aco = SearchAndRescueScenario(cfg, strategy="aco").run(steps=1200)
+            res_rw = SearchAndRescueScenario(cfg, strategy="random_walk").run(steps=250)
+            res_lm = SearchAndRescueScenario(cfg, strategy="lawnmower").run(steps=250)
 
-        assert res_aco.final_coverage > 0.10
-        assert res_rw.final_coverage > 0.01
-        assert res_lm.final_coverage > 0.02
-        assert res_aco.final_coverage > res_rw.final_coverage
-        assert res_aco.discovered is True
-        assert res_aco.time_to_find_s is not None and res_aco.time_to_find_s > 0.0
-        assert res_aco.obstacle_collisions == 0
+            if (
+                res_aco.final_coverage > 0.10
+                and res_rw.final_coverage > 0.01
+                and res_lm.final_coverage > 0.02
+                and res_aco.final_coverage > res_rw.final_coverage
+                and res_aco.discovered is True
+                and res_aco.time_to_find_s is not None
+                and res_aco.time_to_find_s > 0.0
+                and res_aco.obstacle_collisions == 0
+            ):
+                successes += 1
+
+        assert successes >= 8
 
 
 class TestCMAESOptimizer:
-    def test_cmaes_minimizes_quadratic_bowl(self):
+    def test_cmaes_minimizes_quadratic_bowl_in_100pct_of_seeds(self) -> None:
         target = np.array([2.5, -1.5, 0.8])
 
         def sphere(x: np.ndarray) -> float:
             return float(np.sum((x - target) ** 2))
 
-        opt = CMAESOptimizer(
-            CMAESConfig(
-                mean_init=np.zeros(3),
-                sigma0=1.0,
-                bounds_low=np.full(3, -5.0),
-                bounds_high=np.full(3, 5.0),
-                popsize=10,
-                max_iters=35,
-                seed=7,
+        seeds = range(10)
+        successes = 0
+        for seed in seeds:
+            opt = CMAESOptimizer(
+                CMAESConfig(
+                    mean_init=np.zeros(3),
+                    sigma0=1.0,
+                    bounds_low=np.full(3, -5.0),
+                    bounds_high=np.full(3, 5.0),
+                    popsize=10,
+                    max_iters=35,
+                    seed=seed,
+                )
             )
-        )
-        res = opt.optimize(sphere)
-        assert res.best_fitness < 1e-3
-        assert res.history_best[-1] <= res.history_best[0]
+            res = opt.optimize(sphere)
+            if res.best_fitness < 1e-3 and res.history_best[-1] <= res.history_best[0]:
+                successes += 1
+
+        assert successes == 10
 
 
 class TestSweepRunner:

@@ -22,12 +22,12 @@ However, technical verification uncovered **2 `CRITICAL`**, **4 `HIGH`**, **7 `M
 ### `CRITICAL`
 
 1. **Wrong / Hallucinated DOI in `05_stigmergy_reaction_diffusion.md`**
-   - **Location:** [05_stigmergy_reaction_diffusion.md](file:///c:/bio-swarm/research/05_stigmergy_reaction_diffusion.md#L15) (Section 2, line 15).
+   - **Location:** `05_stigmergy_reaction_diffusion.md` (Section 2, line 15).
    - **Finding:** Cites `(Royal Society Open Science, 2024, DOI: 10.1098/rsos.240755)` for Eulerian grid memory scaling $O(L^d / \Delta x^d)$. Spot-check confirms `10.1098/rsos.240755` is Copeland et al. (2024), *"Genome assembly of the southern pine beetle (Dendroctonus frontalis Zimmerman)..."*—completely unrelated, and absent from Section 8.
    - **Fix:** Remove `10.1098/rsos.240755` and cite standard PDE discretization/stencil complexity or Crank & Nicolson (1947) / Hunt et al. (2019, `10.1098/rsos.190225`).
 
 2. **Inverted Sign in Voronoi Area-Minimization Gradient in `04_pursuit_evasion.md`**
-   - **Location:** [04_pursuit_evasion.md](file:///c:/bio-swarm/research/04_pursuit_evasion.md#L65-L68) (Section 3.3, lines 65–68) and [lines 111–112](file:///c:/bio-swarm/research/04_pursuit_evasion.md#L111-L112) (Section 4).
+   - **Location:** `04_pursuit_evasion.md` (Section 3.3, lines 65–68 and Section 4, lines 111–112).
    - **Finding:** Eq. 3.3 writes $\frac{\partial A_E}{\partial \mathbf{x}_{P,i}} = \int_{\mathcal{B}_i} \frac{\mathbf{z} - \mathbf{x}_{P,i}}{\|\mathbf{x}_E - \mathbf{x}_{P,i}\|_2} \, ds$. In 1D with $x_E = 0$, $x_P = 2$, boundary $z = 1$, moving $P$ right ($\delta x_P > 0$) *increases* $A_E$ ($\partial A_E / \partial x_P = +1/2 > 0$), yet $(z - x_P)/\|x_E - x_P\| = -1/2 < 0$. Consequently, $\mathbf{u}_{P,i}^* = -v_p \operatorname{normalize}(\partial A_E / \partial \mathbf{x}_{P,i})$ drives the pursuer **away** from the evader!
    - **Fix:** Negate the integrand to $\frac{\mathbf{x}_{P,i} - \mathbf{z}}{\|\mathbf{x}_E - \mathbf{x}_{P,i}\|_2}$ in both Eq. 3.3 (line 66) and Pseudocode line 111.
 
@@ -36,22 +36,22 @@ However, technical verification uncovered **2 `CRITICAL`**, **4 `HIGH`**, **7 `M
 ### `HIGH`
 
 3. **Misattributed Author & Missing Reading List Entry in `04_pursuit_evasion.md`**
-   - **Location:** [04_pursuit_evasion.md](file:///c:/bio-swarm/research/04_pursuit_evasion.md#L24) (Section 2, line 24).
+   - **Location:** `04_pursuit_evasion.md` (Section 2, line 24).
    - **Finding:** Cites `Kwak et al., 2024, DOI: 10.3390/act13120495`. Verification confirms `10.3390/act13120495` is **Park, J.-G., Kim, Y., & Kim, T.-H. (2024)**, *"Distributed Coordination D-Stabilization in Cyclic Pursuit Formations of Dynamical Multi-Agent Systems"*, *Actuators* 13(12), 495. It is also omitted from Section 8.
    - **Fix:** Replace `Kwak et al., 2024` with `Park et al., 2024` and add the full citation to Section 8.
 
 4. **Vicsek Vectorial Noise Magnitude & Neighbor Double-Counting in `02_collective_motion.md`**
-   - **Location:** [02_collective_motion.md](file:///c:/bio-swarm/research/02_collective_motion.md#L143-L145) (Section 4.1, lines 143–145).
+   - **Location:** `02_collective_motion.md` (Section 4.1, lines 143–145).
    - **Finding:** Line 143 computes `sum_v = SUM(agents[j].vel for j in nbrs) + agents[i].vel`, which double-counts `i` if `QueryNeighbors` includes `i`, and has `len(nbrs) + 1` terms if it excludes `i`. More critically, line 145 adds `params.eta * len(nbrs) * RandomUnitVector(d)` without multiplying by `params.v0`! For $v_0 = 0.03$ (Vicsek 1995), omitting $v_0$ inflates the noise-to-signal ratio by $33\times$.
    - **Fix:** Ensure `nbrs` includes `i` (or use `len(nbrs) + 1`) and multiply the noise term by `params.v0`: `params.eta * params.v0 * n_i * RandomUnitVector(d)`.
 
 5. **Decentralized $\lambda_2(L)$ Local Rayleigh Quotient & Unbounded Step Size in `07_decentralized_systems.md`**
-   - **Location:** [07_decentralized_systems.md](file:///c:/bio-swarm/research/07_decentralized_systems.md#L128-L131) (Section 4.2, lines 128–131).
+   - **Location:** `07_decentralized_systems.md` (Section 4.2, lines 128–131).
    - **Finding:** Line 131 computes `lam2_i <- (sum_j a_ij * (v_i - v_j)^2) / (v_i^2 + eps)` using only agent $i$'s local degree sum and local $v_i^2$. If $v_i \approx 0$ (near a Fiedler nodal line), `lam2_i` blows up; it does not match the global Rayleigh quotient $\mathbf{v}^\top L \mathbf{v} / \|\mathbf{v}\|^2$. Also, line 128 (`v_i + gamma * sum a_ij (v_j - v_i)`) diverges unless $0 < \gamma < 1 / \lambda_{\max}(L)$ is enforced.
    - **Fix:** Compute numerator via consensus (`consensus_estimate_of_mean(sum_j a_ij * (v_i - v_j)^2)`) and divide by `v_norm_i^2 / N` (or `consensus_estimate_of_mean(v^2)`), and constrain $\gamma < 1 / d_{\max}$ (e.g., $\gamma < 1 / (2 d_{\max})$).
 
 6. **Pseudocode `perp()` Sign & Distance Scaling in `04_pursuit_evasion.md`**
-   - **Location:** [04_pursuit_evasion.md](file:///c:/bio-swarm/research/04_pursuit_evasion.md#L104-L105) (Section 4, lines 104–105).
+   - **Location:** `04_pursuit_evasion.md` (Section 4, lines 104–105).
    - **Finding:** `omega_tan <- k_ang * (gap_fwd - gap_bwd)` and `perp(x_E - x_P[i])` is unnormalized (scaling tangential effort by distance $d_i$) and points clockwise if `perp(v) = (-v.y, v.x)` (whereas `gap_fwd > gap_bwd` requires increasing bearing $\phi_i$, i.e., CCW `perp(x_P[i] - x_E)`).
    - **Fix:** Use `perp(normalize(x_P[i] - x_E))` with explicit CCW convention.
 
@@ -60,37 +60,37 @@ However, technical verification uncovered **2 `CRITICAL`**, **4 `HIGH`**, **7 `M
 ### `MEDIUM`
 
 7. **Summary Word-Count Violation in `01_ethology.md`**
-   - **Location:** [01_ethology.md](file:///c:/bio-swarm/research/01_ethology.md#L9) (Section 1, line 9).
+   - **Location:** `01_ethology.md` (Section 1, line 9).
    - **Finding:** Summary is **212 words**, exceeding the `< 200 words` schema requirement.
    - **Fix:** Trim ~20 words from Section 1 (e.g., condense species binomials or parenthetical citations in the summary).
 
 8. **$\sigma$-Norm Units & Redundant `r_prime` Check in `03_olfati_saber_flocking.md`**
-   - **Location:** [03_olfati_saber_flocking.md](file:///c:/bio-swarm/research/03_olfati_saber_flocking.md#L47-L48) (Section 3.2) and [lines 126–133](file:///c:/bio-swarm/research/03_olfati_saber_flocking.md#L126-L133) (Section 4).
+   - **Location:** `03_olfati_saber_flocking.md` (Section 3.2, lines 47–48 and Section 4, lines 126–133).
    - **Finding:** If $q_i$ is in $[\text{m}]$ and $\epsilon$ is in $[\text{m}^{-2}]$, then $\|z\|_\sigma$ has units $[\text{m}^2]$ and $\mathbf{n}_{ij}$ has units $[\text{m}]$ (not dimensionless). Also, line 68 applies scalar $\sigma_1(z)$ to vector $q_i - q_r$ without defining vector $\sigma_1$. In Section 4 (lines 126–133), checking `r_prime` then evaluating `rho_h(z_ik / d_beta, h)` makes `r_prime` ($1.2 d'$) dead code since $\rho_h(z/d_\beta) = 0$ for all $z \ge d_\beta$.
    - **Fix:** Note that Olfati-Saber (2006) treats coordinates as dimensionless (or normalizes by unit length $1\text{ m}$), define $\sigma_1(\mathbf{z}) = \mathbf{z}/\sqrt{1+\|\mathbf{z}\|^2}$, and align `r_prime` vs. `d_beta` in pseudocode.
 
 9. **Reynolds Boids Force Units & Dimensional Consistency in `02_collective_motion.md`**
-   - **Location:** [02_collective_motion.md](file:///c:/bio-swarm/research/02_collective_motion.md#L100-L102) (Section 3.4, lines 100–102).
+   - **Location:** `02_collective_motion.md` (Section 3.4, lines 100–102).
    - **Finding:** $\mathbf{F}_{\text{sep}}$ has units $[\text{m}^{-1}]$ (and lacks a $1/(\|\mathbf{x}_i - \mathbf{x}_j\|^2 + \epsilon)$ singularity guard), $\mathbf{F}_{\text{ali}}$ has $[\text{m/s}]$, and $\mathbf{F}_{\text{coh}}$ has $[\text{m}]$. Line 102 lists weight units as $[\text{s}^{-2}$ or $\text{s}^{-1}]$, omitting $[\text{m}^2/\text{s}^2]$ needed for $w_{\text{sep}}\mathbf{F}_{\text{sep}}$.
    - **Fix:** Normalize direction vectors or specify exact weight units ($[\text{m}^2/\text{s}^2]$, $[\text{s}^{-1}]$, $[\text{s}^{-2}]$) and add $\epsilon$ regularization.
 
 10. **In-Place State Mutation & Unhandled Collinear Edge Case in `06_anti_predator_confusion.md`**
-    - **Location:** [06_anti_predator_confusion.md](file:///c:/bio-swarm/research/06_anti_predator_confusion.md#L81-L105) (Section 4, lines 81–105).
+    - **Location:** `06_anti_predator_confusion.md` (Section 4, lines 81–105).
     - **Finding:** `agents[i].state = "FLASH"` mutates state in-place during the loop, breaking synchronous update semantics. Also `cross_or_perp_away_from(u_ip, pursuer.vel)` is zero when `pursuer.vel` $\parallel$ `u_ip`.
     - **Fix:** Double-buffer `state` updates and add the fallback from Section 7 (use agent's lateral velocity or random orthogonal unit vector when collinear).
 
 11. **2D Vicsek Angle Averaging in 3D Equation in `08_simulation_landscape.md`**
-    - **Location:** [08_simulation_landscape.md](file:///c:/bio-swarm/research/08_simulation_landscape.md#L44-L47) (Section 3.1, lines 44–47).
+    - **Location:** `08_simulation_landscape.md` (Section 3.1, lines 44–47).
     - **Finding:** Writes $\mathbf{p}_i \in \mathbb{R}^d$ ($d \in \{2, 3\}$) alongside 2D scalar angle update $\theta_i(t+\Delta t) = \langle \theta_j(t) \rangle + \Delta \theta_i$, which is invalid in 3D and wraps incorrectly at $\pm \pi$ in 2D if computed as an arithmetic mean.
     - **Fix:** Use unit-vector averaging $\hat{\mathbf{v}}_i(t+\Delta t) = \mathcal{R}_{\Delta\theta_i}\!\left(\operatorname{normalize}\sum_{j \in \mathcal{N}_i} \hat{\mathbf{v}}_j(t)\right)$ for general $d \in \{2, 3\}$.
 
 12. **Starling Evasion Wave Speed Conflict & *A. dorsata* Percentage in `01_ethology.md` vs. `06`**
-    - **Location:** [01_ethology.md](file:///c:/bio-swarm/research/01_ethology.md#L30-L38) (lines 30, 38, 160, 165) vs. [06_anti_predator_confusion.md](file:///c:/bio-swarm/research/06_anti_predator_confusion.md#L15-L142).
+    - **Location:** `01_ethology.md` (lines 30, 38, 160, 165) vs. `06_anti_predator_confusion.md` (lines 15–142).
     - **Finding:** `01` cites Cavagna et al. (2010) for 13–14 m/s evasion waves, whereas `06` cites Attanasi et al. (2014) for 10–40 m/s (typically >20 m/s). Also, `01` line 30 claims accelerating from $0.317\text{ m/s}$ to $0.514\text{ m/s}$ is `~41.5%`, whereas $(0.514 - 0.317)/0.317 = 62.1\%$ (and $(0.514 - 0.317)/0.514 = 38.3\%$).
     - **Fix:** Reconcile starling wave speed with Attanasi et al. (2014) (15–40 m/s) and verify/correct the 41.5% figure against Kastberger et al. (2014).
 
 13. **Heat-Balling Pseudocode Per-Bee Convective Loss & Missing $\text{CO}_2$ ODE in `01_ethology.md`**
-    - **Location:** [01_ethology.md](file:///c:/bio-swarm/research/01_ethology.md#L66-L68) (Eq. 3.5) and [lines 118–122](file:///c:/bio-swarm/research/01_ethology.md#L118-L122) (Section 4).
+    - **Location:** `01_ethology.md` (Eq. 3.5, lines 66–68 and Section 4, lines 118–122).
     - **Finding:** Eq. 3.5 introduces $X_{\text{CO}_2}(t)$ without an evolution equation. Pseudocode line 121 subtracts `env.loss_rate` inside the per-bee loop, making convective heat loss scale with $N_b$ rather than surface area $A$.
     - **Fix:** Move convective loss outside the `for a in agents:` loop and add a simple accumulation/ventilation ODE for $X_{\text{CO}_2}(t)$.
 
@@ -104,15 +104,15 @@ However, technical verification uncovered **2 `CRITICAL`**, **4 `HIGH`**, **7 `M
     - `07_decentralized_systems.md`: `Qorvo / Bitcraze Swarm Ranging` (lines 12, 38, 145, 157–158) has no Section 8 reference.
 
 15. **Missing Epistemic Tags in `01_ethology.md` & Malformed `[speed]` Tag**
-    - **Location:** [01_ethology.md](file:///c:/bio-swarm/research/01_ethology.md#L165) (line 165) and Sections 1, 3, 5, 7.
+    - **Location:** `01_ethology.md` (line 165 and Sections 1, 3, 5, 7).
     - **Finding:** Line 165 has `[speed]` instead of `[ESTABLISHED]`. Eq. 3.6 and Eq. 3.7 are stylized ODE/wave-speed models synthesized from empirical papers without `[SPECULATIVE]`/`[UNVERIFIED]` tags.
 
 16. **ADI Decay Splitting Condition in `05_stigmergy_reaction_diffusion.md`**
-    - **Location:** [05_stigmergy_reaction_diffusion.md](file:///c:/bio-swarm/research/05_stigmergy_reaction_diffusion.md#L128-L143) (Section 4.2).
+    - **Location:** `05_stigmergy_reaction_diffusion.md` (Section 4.2, lines 128–143).
     - **Finding:** Explicit treatment of `decay_half = 0.5 * lambda * dt` on the RHS is only conditionally stable for $\lambda \Delta t \le 2$; moving it to the tridiagonal diagonal (`1 + 2*rx + 0.5*lambda*dt`) preserves unconditional stability.
 
 17. **Critical Damping Heuristic Scope in `03_olfati_saber_flocking.md`**
-    - **Location:** [03_olfati_saber_flocking.md](file:///c:/bio-swarm/research/03_olfati_saber_flocking.md#L178) (Section 6, line 178).
+    - **Location:** `03_olfati_saber_flocking.md` (Section 6, line 178).
     - **Finding:** Already tagged `[UNVERIFIED]`; note for unified specification that $c_2^\alpha = 2\sqrt{c_1^\alpha}$ only critically damps a single mode with $\lambda_k(L) = 1$, not all graph Laplacian modes simultaneously.
 
 ---

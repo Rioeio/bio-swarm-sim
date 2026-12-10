@@ -70,26 +70,33 @@ class TestHonestSensing:
 
 
 class TestQuadrotor3D:
-    def test_thrust_tilt_limits_and_wind_response(self):
-        cfg_calm = QuadrotorConfig(seed=5, n_agents=20, wind=WindField(steady=(0.0, 0.0, 0.0), gust_amp=0.0))
-        cfg_wind = QuadrotorConfig(seed=5, n_agents=20, wind=WindField(steady=(4.0, 1.0, 0.0), gust_amp=2.5))
-        sim_calm = QuadrotorSwarm3D(cfg_calm)
-        sim_wind = QuadrotorSwarm3D(cfg_wind)
+    def test_thrust_tilt_limits_and_wind_response_in_100pct_of_seeds(self) -> None:
+        seeds = range(10)
+        successes = 0
+        for seed in seeds:
+            cfg_calm = QuadrotorConfig(seed=seed, n_agents=20, wind=WindField(steady=(0.0, 0.0, 0.0), gust_amp=0.0))
+            cfg_wind = QuadrotorConfig(seed=seed, n_agents=20, wind=WindField(steady=(4.0, 1.0, 0.0), gust_amp=2.5))
+            sim_calm = QuadrotorSwarm3D(cfg_calm)
+            sim_wind = QuadrotorSwarm3D(cfg_wind)
 
-        for _ in range(150):
-            sim_calm.step()
-            sim_wind.step()
-            tilts = sim_wind.tilt_angles_rad()
-            mags = np.linalg.norm(sim_wind.thrust, axis=1)
-            assert np.all(tilts <= cfg_wind.max_tilt_rad + 1e-9)
-            assert np.all(mags <= cfg_wind.max_thrust_accel + 1e-9)
-            assert np.all(mags >= cfg_wind.min_thrust_accel - 1e-9)
+            for _ in range(150):
+                sim_calm.step()
+                sim_wind.step()
+                tilts = sim_wind.tilt_angles_rad()
+                mags = np.linalg.norm(sim_wind.thrust, axis=1)
+                assert np.all(tilts <= cfg_wind.max_tilt_rad + 1e-9)
+                assert np.all(mags <= cfg_wind.max_thrust_accel + 1e-9)
+                assert np.all(mags >= cfg_wind.min_thrust_accel - 1e-9)
 
-        assert np.all(np.isfinite(sim_wind.pos))
-        assert np.all(np.isfinite(sim_wind.vel))
-        assert sim_wind.min_separation() > 1.0
-        # Steady +x wind produces positive mean x displacement relative to calm baseline
-        assert float(np.mean(sim_wind.pos[:, 0] - sim_calm.pos[:, 0])) > 1.0
+            if (
+                np.all(np.isfinite(sim_wind.pos))
+                and np.all(np.isfinite(sim_wind.vel))
+                and sim_wind.min_separation() > 1.0
+                and float(np.mean(sim_wind.pos[:, 0] - sim_calm.pos[:, 0])) > 1.0
+            ):
+                successes += 1
+
+        assert successes == 10
 
 
 class TestPheromoneUpgradesAndBaselines:
@@ -121,34 +128,37 @@ class TestPheromoneUpgradesAndBaselines:
         assert g_grid[0] > 0.0 and g_part[0] > 0.0
         assert abs(g_part[1]) < 1e-10
 
-    def test_aco_vs_random_walk_and_lawnmower_coverage(self):
-        def run_search(controller_name: str) -> float:
+    def test_aco_vs_random_walk_and_lawnmower_coverage_in_100pct_of_seeds(self) -> None:
+        def run_search(controller_name: str, seed: int) -> float:
             cfg = SimConfig(
-                seed=77,
+                seed=seed,
                 world=WorldConfig(width=200.0, height=200.0, boundary="walled"),
                 sim=SimParams(dt=0.02, n_agents=16, max_speed=10.0, max_accel=25.0, damping=0.2),
             )
             if controller_name == "aco":
                 fn = compute_search_force
             elif controller_name == "random_walk":
-                fn = RandomWalkController(16, seed=77, cruise_speed=7.0)
+                fn = RandomWalkController(16, seed=seed, cruise_speed=7.0)
             else:
                 fn = LawnmowerController(16, 200.0, 200.0, n_passes=4, cruise_speed=7.0)
 
             eng = SwarmEngine(cfg, force_fn=fn)
-            rng = np.random.default_rng(77)
+            rng = np.random.default_rng(seed)
             eng.state.pos[:] = np.array([100.0, 100.0]) + rng.uniform(-15.0, 15.0, size=(16, 2))
             for _ in range(300):
                 eng.step()
             return coverage_fraction(eng.state.visited)
 
-        cov_aco = run_search("aco")
-        cov_rw = run_search("random_walk")
-        cov_lm = run_search("lawnmower")
-        assert cov_aco > 0.04
-        assert cov_rw > 0.015
-        assert cov_lm > 0.03
-        assert cov_aco > cov_rw
+        seeds = range(10)
+        successes = 0
+        for seed in seeds:
+            cov_aco = run_search("aco", seed)
+            cov_rw = run_search("random_walk", seed)
+            cov_lm = run_search("lawnmower", seed)
+            if cov_aco > 0.04 and cov_rw > 0.015 and cov_lm > 0.03 and cov_aco > cov_rw:
+                successes += 1
+
+        assert successes == 10
 
 
 class TestHungarianAndScalability:

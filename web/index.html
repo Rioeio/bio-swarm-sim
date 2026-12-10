@@ -46,6 +46,17 @@
       max-width: 100%; max-height: 92vh; cursor: crosshair; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
     }
     .hint { margin-top: 8px; font-size: 0.78rem; color: var(--muted); }
+    .banner {
+      width: 100%; max-width: 800px; margin-bottom: 10px; padding: 8px 12px;
+      background: #1b223c; border: 1px solid #f72585; border-radius: 8px;
+      font-size: 0.82rem; color: var(--text); line-height: 1.4;
+    }
+    .banner strong { color: var(--warn); }
+    .replay-box {
+      border-top: 1px solid var(--border); padding-top: 10px;
+      display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem;
+    }
+    .replay-box input[type="file"] { font-size: 0.76rem; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -103,9 +114,19 @@
       <button id="toggle">Pause</button>
       <button id="reset">Reset Swarm</button>
     </div>
+
+    <div class="replay-box">
+      <label for="replay-file">Replay Python Trajectory (JSON)</label>
+      <input type="file" id="replay-file" accept=".json" />
+      <button id="exit-replay" style="display:none;">Exit Python Replay</button>
+      <span id="replay-status" class="sub"></span>
+    </div>
   </aside>
 
   <main>
+    <div class="banner">
+      <strong>Illustrative JS Reimplementation:</strong> This interactive page runs a simplified JavaScript simulation in your browser, not the Python <code>bioswarm</code> engine. For exact engine dynamics, load an exported Python trajectory JSON.
+    </div>
     <canvas id="sim" width="800" height="800"></canvas>
     <div class="hint">Click on the canvas to relocate the Target (red star) or Threat (magenta diamond in Evade mode).</div>
   </main>
@@ -132,6 +153,8 @@
     let agents = [];
     let phero = new Float64Array(GRID * GRID);
     let visited = new Uint8Array(GRID * GRID);
+    let replayFrames = null;
+    let replayIdx = 0;
 
     const ui = {
       mode: document.getElementById("mode"),
@@ -157,7 +180,40 @@
     document.getElementById("toggle").addEventListener("click", (e) => {
       paused = !paused; e.target.textContent = paused ? "Resume" : "Pause";
     });
-    document.getElementById("reset").addEventListener("click", resetSim);
+    document.getElementById("reset").addEventListener("click", () => {
+      replayFrames = null;
+      document.getElementById("exit-replay").style.display = "none";
+      document.getElementById("replay-status").textContent = "";
+      resetSim();
+    });
+
+    document.getElementById("replay-file").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!Array.isArray(data.frames) || data.frames.length === 0) {
+            throw new Error("Missing frames array");
+          }
+          replayFrames = data.frames;
+          replayIdx = 0;
+          document.getElementById("exit-replay").style.display = "block";
+          document.getElementById("replay-status").textContent = `Loaded ${replayFrames.length} Python frames`;
+        } catch (err) {
+          document.getElementById("replay-status").textContent = "Invalid JSON: " + err.message;
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("exit-replay").addEventListener("click", () => {
+      replayFrames = null;
+      document.getElementById("exit-replay").style.display = "none";
+      document.getElementById("replay-status").textContent = "";
+      resetSim();
+    });
 
     canvas.addEventListener("click", (e) => {
       const rect = canvas.getBoundingClientRect();
@@ -404,8 +460,42 @@
       }
     }
 
+    function stepReplay() {
+      if (!replayFrames || replayFrames.length === 0) return;
+      const frame = replayFrames[replayIdx];
+      agents = frame.pos.map((p, i) => {
+        const v = frame.vel && frame.vel[i] ? frame.vel[i] : [0, 0];
+        return { x: p[0], y: p[1], vx: v[0], vy: v[1] };
+      });
+      if (frame.target) {
+        target.x = frame.target[0];
+        target.y = frame.target[1];
+      }
+      let vxSum = 0, vySum = 0, minSep = Infinity, collisions = 0;
+      const N = agents.length;
+      for (let i = 0; i < N; i++) {
+        const a = agents[i];
+        const sp = Math.hypot(a.vx, a.vy);
+        if (sp > 1e-6) { vxSum += a.vx / sp; vySum += a.vy / sp; }
+        for (let j = i + 1; j < N; j++) {
+          const d = Math.hypot(agents[j].x - a.x, agents[j].y - a.y);
+          if (d < minSep) minSep = d;
+          if (d < 1.5) collisions++;
+        }
+      }
+      document.getElementById("m-phi").textContent = (N > 0 ? Math.hypot(vxSum, vySum) / N : 0).toFixed(2);
+      document.getElementById("m-cov").textContent = "--";
+      document.getElementById("m-sep").textContent = isFinite(minSep) ? minSep.toFixed(2) : "--";
+      document.getElementById("m-col").textContent = String(collisions);
+      document.getElementById("replay-status").textContent = `Python replay frame ${replayIdx + 1}/${replayFrames.length}`;
+      replayIdx = (replayIdx + 1) % replayFrames.length;
+    }
+
     function loop() {
-      if (!paused) step();
+      if (!paused) {
+        if (replayFrames) stepReplay();
+        else step();
+      }
       draw();
       requestAnimationFrame(loop);
     }
