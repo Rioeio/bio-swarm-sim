@@ -15,6 +15,7 @@ from core.config import (
 from core.engine import SwarmEngine
 from core.flocking import (
     bump_function,
+    compute_gamma_force,
     compute_olfati_saber_force,
     phi_alpha,
     sigma_grad,
@@ -189,6 +190,83 @@ class TestFlockingPrimitives:
         nb_dead = build_neighbor_index(st_dead.pos, st_dead.alive, 18.0, (200.0, 200.0), "walled")
         f_dead = compute_olfati_saber_force(st_dead, nb_dead, cfg)
         np.testing.assert_allclose(f_dead, 0.0, atol=1e-15)
+
+    def test_gamma_force_analytic_and_masks(self) -> None:
+        cfg = SimConfig(
+            world=WorldConfig(width=200.0, height=200.0, boundary="walled"),
+            sim=SimParams(n_agents=2),
+            flocking=FlockingConfig(c1_gamma=0.5, c2_gamma=0.5),
+        )
+        st = _make_two_agent_state((53.0, 54.0), (50.0, 50.0), v0=(2.0, -1.0), v1=(0.0, 0.0))
+        assert np.all(compute_gamma_force(st, cfg) == 0.0)
+
+        st.goal_pos = np.array([50.0, 50.0], dtype=np.float64)
+        st.goal_vel = np.array([1.0, 0.0], dtype=np.float64)
+        fg = compute_gamma_force(st, cfg)
+        expected_0 = -0.5 * sigma_grad(np.array([3.0, 4.0]), eps=1.0) - 0.5 * np.array([1.0, -1.0])
+        expected_1 = -0.5 * np.array([-1.0, 0.0])
+        np.testing.assert_allclose(fg[0], expected_0, rtol=1e-12)
+        np.testing.assert_allclose(fg[1], expected_1, rtol=1e-12)
+
+        mask = np.array([False, True], dtype=bool)
+        fg_masked = compute_gamma_force(st, cfg, mask=mask)
+        np.testing.assert_allclose(fg_masked[0], [0.0, 0.0], atol=1e-15)
+        np.testing.assert_allclose(fg_masked[1], expected_1, rtol=1e-12)
+
+        st_far = _make_two_agent_state((53.0, 54.0), (150.0, 150.0), v0=(2.0, -1.0), v1=(0.0, 0.0))
+        st_far.goal_pos = np.array([50.0, 50.0], dtype=np.float64)
+        st_far.goal_vel = np.array([1.0, 0.0], dtype=np.float64)
+        nb_empty = build_neighbor_index(st_far.pos, st_far.alive, cfg.neighbors.r_interact, (200.0, 200.0), "walled")
+        f_total = compute_olfati_saber_force(st_far, nb_empty, cfg)
+        np.testing.assert_allclose(f_total, compute_gamma_force(st_far, cfg), rtol=1e-12)
+
+    @pytest.mark.parametrize("seed", [10, 20, 30, 40, 50])
+    def test_gamma_flock_converges_to_static_goal(self, seed: int) -> None:
+        cfg = SimConfig(
+            seed=seed,
+            world=WorldConfig(width=250.0, height=250.0, boundary="walled"),
+            sim=SimParams(dt=0.04, n_agents=20, max_speed=12.0, max_accel=25.0, damping=0.1),
+            neighbors=NeighborsConfig(r_interact=18.0, r_desired=12.0, method="kdtree"),
+            flocking=FlockingConfig(c1_alpha=1.5, c2_alpha=0.8, c1_gamma=2.5, c2_gamma=0.8),
+        )
+        eng = SwarmEngine(cfg, force_fn=compute_olfati_saber_force)
+        rng = np.random.default_rng(seed)
+        eng.state.pos = np.array([80.0, 80.0]) + rng.uniform(-15.0, 15.0, size=(20, 2))
+        eng.state.vel = rng.uniform(-1.0, 1.0, size=(20, 2))
+        eng.state.goal_pos = np.array([120.0, 120.0], dtype=np.float64)
+        eng.state.goal_vel = np.zeros(2, dtype=np.float64)
+
+        for _ in range(750):
+            eng.step()
+
+        centroid = np.mean(eng.state.pos, axis=0)
+        assert float(np.linalg.norm(centroid - eng.state.goal_pos)) < 8.0
+        assert float(np.mean(np.linalg.norm(eng.state.vel, axis=1))) < 1.0
+
+    @pytest.mark.parametrize("seed", [10, 20, 30, 40, 50])
+    def test_gamma_flock_tracks_moving_goal(self, seed: int) -> None:
+        cfg = SimConfig(
+            seed=seed,
+            world=WorldConfig(width=400.0, height=400.0, boundary="walled"),
+            sim=SimParams(dt=0.04, n_agents=20, max_speed=12.0, max_accel=25.0, damping=0.0),
+            neighbors=NeighborsConfig(r_interact=18.0, r_desired=12.0, method="kdtree"),
+            flocking=FlockingConfig(c1_alpha=1.5, c2_alpha=0.8, c1_gamma=2.5, c2_gamma=0.8),
+        )
+        eng = SwarmEngine(cfg, force_fn=compute_olfati_saber_force)
+        rng = np.random.default_rng(seed)
+        eng.state.pos = np.array([70.0, 70.0]) + rng.uniform(-15.0, 15.0, size=(20, 2))
+        eng.state.vel = rng.uniform(-1.0, 1.0, size=(20, 2))
+        eng.state.goal_pos = np.array([85.0, 85.0], dtype=np.float64)
+        eng.state.goal_vel = np.array([2.5, 1.5], dtype=np.float64)
+
+        for _ in range(750):
+            eng.state.goal_pos = eng.state.goal_pos + eng.state.goal_vel * cfg.sim.dt
+            eng.step()
+
+        centroid = np.mean(eng.state.pos, axis=0)
+        vel_mean = np.mean(eng.state.vel, axis=0)
+        assert float(np.linalg.norm(centroid - eng.state.goal_pos)) < 2.5
+        assert float(np.linalg.norm(vel_mean - eng.state.goal_vel)) < 0.25
 
 
 # ---------------------------------------------------------------------------

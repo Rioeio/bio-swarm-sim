@@ -12,6 +12,7 @@ from core.config import (
 from core.engine import ForceCallback, SwarmEngine
 from core.flocking import (
     bump_function,
+    compute_gamma_force,
     compute_olfati_saber_force,
     phi_alpha,
     sigma_grad,
@@ -50,6 +51,7 @@ __all__ = [
     "build_neighbor_index",
     "bump_function",
     "collision_count",
+    "compute_gamma_force",
     "compute_metrics",
     "compute_olfati_saber_force",
     "coverage_fraction",

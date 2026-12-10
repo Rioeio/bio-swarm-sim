@@ -41,6 +41,8 @@ class SimState:
     roles: np.ndarray | None = None
     targets: np.ndarray | None = None
     threats: np.ndarray | None = None
+    goal_pos: np.ndarray | None = None
+    goal_vel: np.ndarray | None = None
 
 
 def create_initial_state(cfg: SimConfig, rng: np.random.Generator) -> SimState:

@@ -140,6 +140,8 @@ def validate_config(cfg: SimConfig) -> None:
         raise ValueError(f"sim.dt={cfg.sim.dt} exceeds pheromone max_stable_dt={1.0 / denom:.6g}")
     if cfg.behaviors.threat_detect_radius >= cfg.behaviors.threat_clear_radius:
         raise ValueError("behaviors.threat_detect_radius must be < threat_clear_radius for hysteresis")
+    if cfg.flocking.c1_gamma < 0.0 or cfg.flocking.c2_gamma < 0.0:
+        raise ValueError("flocking.c1_gamma and c2_gamma must be >= 0")
 
 
 def config_hash(cfg: SimConfig, length: int = 12) -> str:

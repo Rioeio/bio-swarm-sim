@@ -107,6 +107,36 @@ def _olfati_saber_kernel(
     return force
 
 
+def compute_gamma_force(
+    state: SimState,
+    cfg: SimConfig,
+    mask: np.ndarray | None = None,
+) -> np.ndarray:
+    force = np.zeros((state.N, 2), dtype=np.float64)
+    if state.goal_pos is None:
+        return force
+    active = state.alive if mask is None else (state.alive & mask)
+    if not np.any(active):
+        return force
+
+    goal_pos = np.asarray(state.goal_pos, dtype=np.float64)
+    goal_vel = (
+        np.zeros(2, dtype=np.float64)
+        if state.goal_vel is None
+        else np.asarray(state.goal_vel, dtype=np.float64)
+    )
+    dq = state.pos[active] - goal_pos[None, :]
+    if cfg.world.boundary == "toroidal":
+        w, h = cfg.world.width, cfg.world.height
+        dq[:, 0] -= w * np.round(dq[:, 0] / w)
+        dq[:, 1] -= h * np.round(dq[:, 1] / h)
+
+    dv = state.vel[active] - goal_vel[None, :]
+    fl = cfg.flocking
+    force[active] = -fl.c1_gamma * sigma_grad(dq, eps=1.0) - fl.c2_gamma * dv
+    return force
+
+
 def compute_olfati_saber_force(
     state: SimState,
     neighbors: NeighborIndex,
@@ -119,26 +149,30 @@ def compute_olfati_saber_force(
 
     src, dst, dx, dy = neighbors.query_pairs(cfg.neighbors.r_interact)
     if src.size == 0:
-        return np.zeros((state.N, 2), dtype=np.float64)
+        force = np.zeros((state.N, 2), dtype=np.float64)
+    else:
+        fl = cfg.flocking
+        r_alpha = float(sigma_norm(cfg.neighbors.r_interact, eps=fl.eps))
+        d_alpha = float(sigma_norm(cfg.neighbors.r_desired, eps=fl.eps))
 
-    fl = cfg.flocking
-    r_alpha = float(sigma_norm(cfg.neighbors.r_interact, eps=fl.eps))
-    d_alpha = float(sigma_norm(cfg.neighbors.r_desired, eps=fl.eps))
+        force = _olfati_saber_kernel(
+            state.N,
+            src,
+            dst,
+            dx,
+            dy,
+            state.vel,
+            active,
+            fl.eps,
+            fl.a,
+            fl.b,
+            fl.h,
+            r_alpha,
+            d_alpha,
+            fl.c1_alpha,
+            fl.c2_alpha,
+        )
 
-    return _olfati_saber_kernel(
-        state.N,
-        src,
-        dst,
-        dx,
-        dy,
-        state.vel,
-        active,
-        fl.eps,
-        fl.a,
-        fl.b,
-        fl.h,
-        r_alpha,
-        d_alpha,
-        fl.c1_alpha,
-        fl.c2_alpha,
-    )
+    if state.goal_pos is not None:
+        force += compute_gamma_force(state, cfg, mask=mask)
+    return force

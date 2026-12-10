@@ -1,0 +1,22 @@
+{
+  "cases": [
+    {
+      "n_agents": 50,
+      "n_steps": 50,
+      "ms_per_step": 0.2000439999756054,
+      "agents_steps_per_sec": 249945.01212781842
+    },
+    {
+      "n_agents": 500,
+      "n_steps": 30,
+      "ms_per_step": 1.4157666666505975,
+      "agents_steps_per_sec": 353165.54046500725
+    },
+    {
+      "n_agents": 5000,
+      "n_steps": 10,
+      "ms_per_step": 41.79048000005423,
+      "agents_steps_per_sec": 119644.47405230836
+    }
+  ]
+}

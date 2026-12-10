@@ -73,11 +73,13 @@ flowchart LR
 
 ## Installation & Quickstart
 
+The suite currently contains <!-- BEGIN:TEST_COUNT -->98<!-- END:TEST_COUNT --> automated tests.
+
 ```bash
 # 1. Install pinned dependencies
 pip install -r build/requirements.txt
 
-# 2. Run the full test suite (79 unit, phase, reproduction, failure-injection & benchmark tests)
+# 2. Run the full test suite (unit, phase, reproduction, failure-injection & benchmark tests)
 make test
 
 # 3. Run deterministic seeded demo (logs config_hash + metrics JSON, exports swarm_demo.gif)
@@ -94,10 +96,19 @@ make sweep
 
 ---
 
-## Reproduced Results & Technical Studies
+## Qualitative Reproductions & Technical Studies
 
 ### 1. Vicsek Model: Order Parameter vs. Noise (Finite-Size Study)
-Sweeping angular noise $\eta$ at fixed density $\rho = 0.0625$ across $N \in \{50, 100, 250, 500\}$ shows the order-disorder transition sharpening as system size $N$ increases.
+Sweeping angular noise $\eta$ at fixed density $\rho = 0.0625$ across $N \in \{50, 100, 250, 500\}$ shows the order-disorder transition sharpening as system size $N$ increases, with finite-size critical noise estimates exported to [`docs/results/vicsek_critical.csv`](docs/results/vicsek_critical.csv).
+
+<!-- BEGIN:VICSEK_TABLE -->
+| $N$ | Box $L$ | $\eta_c$ ($\Phi = 0.5$) | $\eta_{\chi\text{ peak}}$ | Max $\chi$ |
+| :---: | :---: | :---: | :---: | :---: |
+| 50 | 28.28 | 0.5775 | 0.700 | 0.138 |
+| 100 | 40.00 | 0.5595 | 0.700 | 0.297 |
+| 250 | 63.25 | 0.5207 | 0.550 | 2.093 |
+| 500 | 89.44 | 0.5150 | 0.600 | 2.486 |
+<!-- END:VICSEK_TABLE -->
 
 ![Vicsek Finite-Size Study](docs/figures/vicsek_finite_size.png)
 
@@ -132,7 +143,7 @@ Compares ACO pheromone-repulsion search against Lawnmower and Random Walk baseli
 ![Stigmergy and Quadrotor 3D](docs/figures/stigmergy_quadrotor.png)
 
 ### 8. Search-and-Rescue Benchmark & CMA-ES Optimization
-Obstacle-avoiding ACO Swarm SAR benchmarked against Lawnmower and Random Walk baselines, plus closed-loop CMA-ES parameter tuning reducing SAR objective loss from `5.38` to `3.56` and nearly doubling explored coverage.
+Obstacle-avoiding ACO Swarm SAR benchmarked against Lawnmower and Random Walk baselines, plus closed-loop CMA-ES parameter tuning improving SAR objective loss and explored coverage.
 
 ![SAR Benchmark](docs/figures/sar_benchmark.png)
 ![CMA-ES Optimization](docs/figures/cmaes_optimization.png)
@@ -148,18 +159,38 @@ Multi-core `ProcessPoolExecutor` sweep across $r_{\text{interact}}$ and $c_1^\al
 
 Benchmarked after Numba JIT warmup (`tests/test_benchmarks.py`):
 
+<!-- BEGIN:BENCHMARK_TABLE -->
 | Agents ($N$) | Steps | Mean Step Time (ms) | Throughput (agent-steps/s) |
 | :---: | :---: | :---: | :---: |
-| 50 | 50 | 0.641 | 78,010 |
-| 500 | 30 | 2.300 | 217,346 |
-| 5,000 | 10 | 86.361 | 57,897 |
+| 50 | 50 | 0.200 | 249,945 |
+| 500 | 30 | 1.416 | 353,166 |
+| 5,000 | 10 | 41.790 | 119,644 |
+<!-- END:BENCHMARK_TABLE -->
+
+## Generated Figures
+
+<!-- BEGIN:FIGURES_TABLE -->
+| Figure Artifact | Format | Size (KB) |
+| :--- | :---: | :---: |
+| [`cmaes_optimization.png`](docs/figures/cmaes_optimization.png) | `PNG` | 112.2 |
+| [`couzin_phases.png`](docs/figures/couzin_phases.png) | `PNG` | 65.1 |
+| [`failure_injection.png`](docs/figures/failure_injection.png) | `PNG` | 224.8 |
+| [`neighbor_scaling.png`](docs/figures/neighbor_scaling.png) | `PNG` | 69.2 |
+| [`olfati_saber_convergence.png`](docs/figures/olfati_saber_convergence.png) | `PNG` | 99.9 |
+| [`sar_benchmark.png`](docs/figures/sar_benchmark.png) | `PNG` | 114.9 |
+| [`sensing_comparison.png`](docs/figures/sensing_comparison.png) | `PNG` | 169.8 |
+| [`stigmergy_quadrotor.png`](docs/figures/stigmergy_quadrotor.png) | `PNG` | 118.5 |
+| [`swarm_demo.gif`](docs/figures/swarm_demo.gif) | `GIF` | 5332.3 |
+| [`sweep_phase_diagram.png`](docs/figures/sweep_phase_diagram.png) | `PNG` | 62.6 |
+| [`vicsek_finite_size.png`](docs/figures/vicsek_finite_size.png) | `PNG` | 98.2 |
+<!-- END:FIGURES_TABLE -->
 
 ---
 
 ## Validity, Scope & CI
 
 - **Model Validity & Limitations:** See [`docs/VALIDITY.md`](docs/VALIDITY.md) for a breakdown of what is verified against analytical theory/published benchmarks, what remains heuristic/contested, and known modeling simplifications.
-- **Continuous Integration:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full 79-test `pytest` suite and benchmark regression checks on every push and pull request to `main`.
+- **Continuous Integration:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full <!-- BEGIN:TEST_COUNT -->98<!-- END:TEST_COUNT -->-test `pytest` suite and benchmark regression checks on every push and pull request to `main`.
 - **Civilian & Academic Scope:** Strictly focused on search-and-rescue, environmental coverage, and collision-free collective navigation.
 
 ---
@@ -174,8 +205,9 @@ bio-swarm-sim/
 │   ├── behaviors/          # Forces (Hungarian encircle), FSM + gossip arbitration, heterogeneous roles, SAR, baselines
 │   ├── bridge/             # ROS 2 REP-103 Twist, PX4 MAVSDK NED, and OffboardWatchdog adapters
 │   ├── viz/                # Pygame app, renderer, GIF/MP4 exporter, and deterministic .npz replay
-│   ├── scripts/            # Demo runner, Tier 1-3 plot generators, CMA-ES tuner, and parallel sweep
-│   ├── tests/              # 79 unit, phase (1-6), reproduction, failure-injection, benchmark, and viz tests
+│   ├── models/             # Vicsek and Couzin collective motion reference models + critical-noise sweep
+│   ├── scripts/            # Demo runner, Tier 1-3 plot generators, Vicsek sweep, CMA-ES tuner, sweep, README updater
+│   ├── tests/              # Unit, phase (1-6), reproduction, failure-injection, benchmark, and viz tests
 │   ├── config.yaml         # Default simulation parameters
 │   ├── INTERFACES.md       # Shared interface & schema contract
 │   ├── pyproject.toml      # Package metadata & pytest configuration

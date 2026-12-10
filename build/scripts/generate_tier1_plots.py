@@ -25,7 +25,8 @@ from core.metrics import (
     minimum_separation,
     polarization,
 )
-from tests.test_reproduction import _run_couzin_phase, _run_vicsek
+from models.couzin import run_couzin
+from models.vicsek import run_vicsek
 
 FIG_DIR = REPO_ROOT / "docs" / "figures"
 
@@ -40,7 +41,7 @@ def plot_vicsek_finite_size(out_path: Path) -> None:
     for n in sizes:
         box = float(np.sqrt(n / rho))
         phis = [
-            _run_vicsek(
+            run_vicsek(
                 n_agents=n,
                 world_size=box,
                 r_interact=8.0,
@@ -74,7 +75,7 @@ def plot_couzin_phases(out_path: Path) -> None:
 
     for i, r_att in enumerate(r_atts):
         for j, r_ori in enumerate(r_oris):
-            phi, m = _run_couzin_phase(
+            phi, m = run_couzin(
                 n_agents=45,
                 r_rep=1.5,
                 r_ori=r_ori,
