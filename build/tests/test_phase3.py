@@ -7,7 +7,7 @@ from behaviors.heterogeneous import (
 )
 from core.config import NeighborsConfig, SimConfig, SimParams, WorldConfig
 from core.engine import SwarmEngine
-from core.metrics import algebraic_connectivity
+from core.metrics import is_connected
 from core.neighbors import build_neighbor_index
 from core.state import Role
 
@@ -75,8 +75,7 @@ def test_relay_agents_maintain_connectivity_and_tolerate_loss():
     for _ in range(250):
         eng.step()
 
-    lam2 = algebraic_connectivity(eng.state.pos, eng.state.alive, 28.0, (200.0, 200.0), "walled")
-    assert lam2 > 0.0
+    assert is_connected(eng.state.pos, eng.state.alive, 28.0, (200.0, 200.0), "walled")
 
     # Lose 40% of agents (2 scouts + 2 relays) and verify continued stability
     eng.state.alive[[0, 1, 6, 7]] = False

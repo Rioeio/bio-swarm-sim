@@ -1,4 +1,7 @@
 import numpy as np
+from scipy.sparse import coo_matrix, csr_matrix
+from scipy.sparse.csgraph import connected_components, laplacian
+from scipy.sparse.linalg import eigsh
 from scipy.spatial import cKDTree
 from core.config import SimConfig
 from core.neighbors import build_neighbor_index
@@ -32,6 +35,60 @@ def angular_momentum(pos: np.ndarray, vel: np.ndarray, alive: np.ndarray) -> flo
     return float(abs(np.sum(cross[valid] / denom[valid])) / idx.size)
 
 
+def _build_adjacency(
+    pos: np.ndarray,
+    alive: np.ndarray,
+    r_comm: float,
+    world_size: tuple[float, float],
+    boundary: str,
+) -> tuple[int, csr_matrix]:
+    idx = np.flatnonzero(alive)
+    n_alive = int(idx.size)
+    if n_alive < 2:
+        return n_alive, csr_matrix((n_alive, n_alive), dtype=np.float64)
+
+    nb = build_neighbor_index(pos, alive, r_comm, world_size, boundary, method="kdtree")
+    src, dst, _, _ = nb.query_pairs(r_comm)
+    if src.size == 0:
+        return n_alive, csr_matrix((n_alive, n_alive), dtype=np.float64)
+
+    remap = np.full(pos.shape[0], -1, dtype=np.int64)
+    remap[idx] = np.arange(n_alive, dtype=np.int64)
+    u = remap[src]
+    v = remap[dst]
+    data = np.ones(u.size, dtype=np.float64)
+    adj = coo_matrix((data, (u, v)), shape=(n_alive, n_alive)).tocsr()
+    adj.data[:] = 1.0
+    return n_alive, adj
+
+
+def connected_component_count(
+    pos: np.ndarray,
+    alive: np.ndarray,
+    r_comm: float,
+    world_size: tuple[float, float],
+    boundary: str,
+) -> int:
+    n_alive, adj = _build_adjacency(pos, alive, r_comm, world_size, boundary)
+    if n_alive == 0:
+        return 0
+    if n_alive == 1:
+        return 1
+    if adj.nnz == 0:
+        return n_alive
+    return int(connected_components(adj, directed=False, return_labels=False))
+
+
+def is_connected(
+    pos: np.ndarray,
+    alive: np.ndarray,
+    r_comm: float,
+    world_size: tuple[float, float],
+    boundary: str,
+) -> bool:
+    return connected_component_count(pos, alive, r_comm, world_size, boundary) == 1
+
+
 def algebraic_connectivity(
     pos: np.ndarray,
     alive: np.ndarray,
@@ -39,26 +96,23 @@ def algebraic_connectivity(
     world_size: tuple[float, float],
     boundary: str,
 ) -> float:
-    idx = np.flatnonzero(alive)
-    n_alive = idx.size
-    if n_alive < 2:
+    n_alive, adj = _build_adjacency(pos, alive, r_comm, world_size, boundary)
+    if n_alive < 2 or adj.nnz == 0:
         return 0.0
 
-    nb = build_neighbor_index(pos, alive, r_comm, world_size, boundary, method="kdtree")
-    src, dst, _, _ = nb.query_pairs(r_comm)
-    if src.size == 0:
+    n_components = int(connected_components(adj, directed=False, return_labels=False))
+    if n_components > 1:
         return 0.0
 
-    remap = np.full(pos.shape[0], -1, dtype=np.int64)
-    remap[idx] = np.arange(n_alive, dtype=np.int64)
-    u = remap[src]
-    v = remap[dst]
+    lap = laplacian(adj, normed=False)
+    if n_alive <= 400:
+        evals = np.linalg.eigvalsh(lap.toarray())
+        lam2 = float(evals[1])
+    else:
+        evals = eigsh(lap, k=2, sigma=-1e-6, which="LM", return_eigenvectors=False)
+        lam2 = float(np.sort(evals)[1])
 
-    adj = np.zeros((n_alive, n_alive), dtype=np.float64)
-    adj[u, v] = 1.0
-    lap = np.diag(np.sum(adj, axis=1)) - adj
-    evals = np.linalg.eigvalsh(lap)
-    return float(max(0.0, evals[1]))
+    return 0.0 if lam2 < 1e-9 else lam2
 
 
 def collision_count(

@@ -1,4 +1,5 @@
 import math
+import time
 import numpy as np
 import pytest
 
@@ -24,7 +25,9 @@ from core.metrics import (
     angular_momentum,
     collision_count,
     compute_metrics,
+    connected_component_count,
     coverage_fraction,
+    is_connected,
     lattice_energy,
     minimum_separation,
     polarization,
@@ -391,10 +394,62 @@ class TestMetrics:
         pos_complete = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.5, 0.5]])
         lam2 = algebraic_connectivity(pos_complete, alive, r_comm=5.0, world_size=(100.0, 100.0), boundary="walled")
         assert lam2 == pytest.approx(float(n), abs=1e-10)
+        assert connected_component_count(pos_complete, alive, r_comm=5.0, world_size=(100.0, 100.0), boundary="walled") == 1
+        assert is_connected(pos_complete, alive, r_comm=5.0, world_size=(100.0, 100.0), boundary="walled")
 
         pos_disc = np.array([[0.0, 0.0], [1.0, 0.0], [50.0, 50.0], [51.0, 50.0], [50.0, 51.0]])
         lam2_disc = algebraic_connectivity(pos_disc, alive, r_comm=5.0, world_size=(100.0, 100.0), boundary="walled")
-        assert lam2_disc == pytest.approx(0.0, abs=1e-10)
+        assert lam2_disc == 0.0
+        assert connected_component_count(pos_disc, alive, r_comm=5.0, world_size=(100.0, 100.0), boundary="walled") == 2
+        assert not is_connected(pos_disc, alive, r_comm=5.0, world_size=(100.0, 100.0), boundary="walled")
+
+        none_alive = np.zeros(3, dtype=bool)
+        assert connected_component_count(pos_disc[:3], none_alive, 5.0, (100.0, 100.0), "walled") == 0
+        assert not is_connected(pos_disc[:3], none_alive, 5.0, (100.0, 100.0), "walled")
+        assert algebraic_connectivity(pos_disc[:3], none_alive, 5.0, (100.0, 100.0), "walled") == 0.0
+
+        one_alive = np.array([True, False, False])
+        assert connected_component_count(pos_disc[:3], one_alive, 5.0, (100.0, 100.0), "walled") == 1
+        assert is_connected(pos_disc[:3], one_alive, 5.0, (100.0, 100.0), "walled")
+        assert algebraic_connectivity(pos_disc[:3], one_alive, 5.0, (100.0, 100.0), "walled") == 0.0
+
+    @pytest.mark.parametrize("n", [12, 450])
+    def test_algebraic_connectivity_ring_analytic(self, n: int):
+        radius = 200.0
+        angles = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)
+        pos = np.column_stack((500.0 + radius * np.cos(angles), 500.0 + radius * np.sin(angles)))
+        alive = np.ones(n, dtype=bool)
+        chord_1 = 2.0 * radius * math.sin(math.pi / n)
+        r_comm = 1.5 * chord_1
+        lam2 = algebraic_connectivity(pos, alive, r_comm=r_comm, world_size=(1000.0, 1000.0), boundary="walled")
+        expected = 2.0 - 2.0 * math.cos(2.0 * math.pi / n)
+        assert is_connected(pos, alive, r_comm=r_comm, world_size=(1000.0, 1000.0), boundary="walled")
+        assert lam2 == pytest.approx(expected, rel=1e-7, abs=1e-9)
+
+    @pytest.mark.parametrize("n", [15, 450])
+    def test_algebraic_connectivity_path_analytic(self, n: int):
+        pos = np.column_stack((10.0 + np.arange(n, dtype=np.float64), np.full(n, 50.0, dtype=np.float64)))
+        alive = np.ones(n, dtype=bool)
+        world = (float(n) + 20.0, 100.0)
+        lam2 = algebraic_connectivity(pos, alive, r_comm=1.5, world_size=world, boundary="walled")
+        expected = 2.0 - 2.0 * math.cos(math.pi / n)
+        assert is_connected(pos, alive, r_comm=1.5, world_size=world, boundary="walled")
+        assert lam2 == pytest.approx(expected, rel=1e-7, abs=1e-9)
+
+    @pytest.mark.parametrize("seed", [0, 1, 2])
+    def test_algebraic_connectivity_large_geometric_graph_fast(self, seed: int):
+        rng = np.random.default_rng(seed)
+        n = 2000
+        pos = rng.uniform(0.0, 100.0, size=(n, 2))
+        alive = np.ones(n, dtype=bool)
+        t0 = time.perf_counter()
+        n_comp = connected_component_count(pos, alive, r_comm=8.0, world_size=(100.0, 100.0), boundary="walled")
+        lam2 = algebraic_connectivity(pos, alive, r_comm=8.0, world_size=(100.0, 100.0), boundary="walled")
+        elapsed = time.perf_counter() - t0
+        assert n_comp == 1
+        assert is_connected(pos, alive, r_comm=8.0, world_size=(100.0, 100.0), boundary="walled")
+        assert lam2 >= 1e-9
+        assert elapsed < 2.0
 
     def test_collision_count_coverage_and_lattice_energy(self):
         pos = np.array([[1.0, 10.0], [19.5, 10.0], [50.0, 50.0], [50.5, 50.0]])
