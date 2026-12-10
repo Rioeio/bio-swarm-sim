@@ -76,8 +76,8 @@ flowchart LR
 The suite currently contains <!-- BEGIN:TEST_COUNT -->98<!-- END:TEST_COUNT --> automated tests.
 
 ```bash
-# 1. Install pinned dependencies
-pip install -r build/requirements.txt
+# 1. Install package with all extras (or use pip install -r requirements-lock.txt for exact pins)
+pip install -e ".[all]"
 
 # 2. Run the full test suite (unit, phase, reproduction, failure-injection & benchmark tests)
 make test
@@ -92,7 +92,7 @@ make plots
 make sweep
 ```
 
-*(On Windows without `make`, run commands directly from `build/`: `pytest -v`, `python scripts/demo.py`, `python scripts/generate_tier1_plots.py`, `python scripts/generate_tier2_plots.py`, `python scripts/generate_tier3_plots.py`, `python scripts/sweep.py`.)*
+*(On Windows without `make`, run commands directly from the repo root: `pytest -v`, `python scripts/demo.py`, `python scripts/generate_tier1_plots.py`, `python scripts/generate_tier2_plots.py`, `python scripts/generate_tier3_plots.py`, `python scripts/sweep.py`.)*
 
 ---
 
@@ -200,19 +200,19 @@ Benchmarked after Numba JIT warmup (`tests/test_benchmarks.py`):
 ```text
 bio-swarm-sim/
 ├── .github/workflows/      # CI pipeline (pytest + benchmark regression)
-├── build/
+├── src/bioswarm/
 │   ├── core/               # Engine, config (+ config_hash), sensing, 3D quadrotor, flocking, neighbors, pheromones, metrics, CMA-ES
 │   ├── behaviors/          # Forces (Hungarian encircle), FSM + gossip arbitration, heterogeneous roles, SAR, baselines
 │   ├── bridge/             # ROS 2 REP-103 Twist, PX4 MAVSDK NED, and OffboardWatchdog adapters
 │   ├── viz/                # Pygame app, renderer, GIF/MP4 exporter, and deterministic .npz replay
 │   ├── models/             # Vicsek and Couzin collective motion reference models + critical-noise sweep
-│   ├── scripts/            # Demo runner, Tier 1-3 plot generators, Vicsek sweep, CMA-ES tuner, sweep, README updater
-│   ├── tests/              # Unit, phase (1-6), reproduction, failure-injection, benchmark, and viz tests
-│   ├── config.yaml         # Default simulation parameters
-│   ├── INTERFACES.md       # Shared interface & schema contract
-│   ├── pyproject.toml      # Package metadata & pytest configuration
-│   └── requirements.txt    # Pinned Python dependencies
+│   └── config.yaml         # Packaged default simulation parameters
+├── configs/
+│   └── default.yaml        # Default simulation parameters copy
+├── scripts/                # Demo runner, Tier 1-3 plot generators, Vicsek sweep, CMA-ES tuner, sweep, README updater
+├── tests/                  # Unit, phase (1-6), reproduction, failure-injection, benchmark, and viz tests
 ├── docs/
+│   ├── INTERFACES.md       # Shared interface & schema contract
 │   ├── VALIDITY.md         # Verified, contested, and simplified modeling assumptions
 │   ├── figures/            # Demo GIF, metrics JSON, and Tier 1-3 scientific plots
 │   └── results/            # Parallel sweep outputs (CSV & Parquet)
@@ -220,7 +220,9 @@ bio-swarm-sim/
 ├── web/                    # Standalone interactive HTML5/Canvas browser simulator (index.html)
 ├── CITATION.cff            # Citation metadata
 ├── LICENSE                 # MIT License
-└── Makefile                # One-command test, demo, plots, and sweep targets
+├── Makefile                # One-command test, demo, plots, and sweep targets
+├── pyproject.toml          # Package metadata, extras & pytest configuration
+└── requirements-lock.txt   # Exact pinned Python dependencies
 ```
 
 ## Citation & License

@@ -16,11 +16,10 @@ venv/
 env/
 ENV/
 
-# Distribution / packaging (do not ignore the build/ source directory)
-build/dist/
-build/*.gif
-*.egg-info/
+# Distribution / packaging
+build/
 dist/
+*.egg-info/
 *.egg
 
 # IDE / editor files
