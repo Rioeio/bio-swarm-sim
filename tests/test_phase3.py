@@ -49,9 +49,11 @@ def test_multithreat_evade_repels_from_both_threats():
     assert np.all(f[6:, 0] > 0.0)
 
 
-def test_relay_agents_maintain_connectivity_and_tolerate_loss():
+def _run_relay_scenario(
+    seed: int, steps: int = 600, kill_after: int = 0
+) -> tuple[SwarmEngine, bool, bool]:
     cfg = SimConfig(
-        seed=8,
+        seed=seed,
         world=WorldConfig(width=200.0, height=200.0, boundary="walled"),
         sim=SimParams(n_agents=10, dt=0.02, max_speed=12.0),
         neighbors=NeighborsConfig(r_interact=24.0, r_desired=12.0),
@@ -62,9 +64,9 @@ def test_relay_agents_maintain_connectivity_and_tolerate_loss():
         roles = state.roles
         scout_mask = state.alive & (roles == int(Role.SCOUT))
         relay_mask = state.alive & (roles == int(Role.RELAY))
-        return compute_multitarget_encircle_force(state, neighbors, c, mask=scout_mask) + compute_relay_force(
-            state, neighbors, c, mask=relay_mask
-        )
+        return compute_multitarget_encircle_force(
+            state, neighbors, c, mask=scout_mask
+        ) + compute_relay_force(state, neighbors, c, mask=relay_mask)
 
     eng = SwarmEngine(cfg, force_fn=force_cb)
     eng.state.targets = np.array([[70.0, 100.0], [130.0, 100.0]], dtype=np.float64)
@@ -72,13 +74,42 @@ def test_relay_agents_maintain_connectivity_and_tolerate_loss():
     roles[6:] = int(Role.RELAY)  # 6 scouts, 4 relays
     eng.state.roles = roles
 
-    for _ in range(250):
+    for _ in range(steps):
         eng.step()
 
-    assert is_connected(eng.state.pos, eng.state.alive, 28.0, (200.0, 200.0), "walled")
+    pre_connected = is_connected(eng.state.pos, eng.state.alive, 28.0, (200.0, 200.0), "walled")
+    post_connected = pre_connected
+    if kill_after > 0:
+        eng.state.alive[[0, 1, 6, 7]] = False
+        for _ in range(kill_after):
+            eng.step()
+        post_connected = is_connected(
+            eng.state.pos, eng.state.alive, 28.0, (200.0, 200.0), "walled"
+        )
 
-    # Lose 40% of agents (2 scouts + 2 relays) and verify continued stability
-    eng.state.alive[[0, 1, 6, 7]] = False
-    for _ in range(100):
-        eng.step()
-    assert np.all(np.isfinite(eng.state.pos))
+    return eng, pre_connected, post_connected
+
+
+def test_relay_agents_connect_in_90pct_of_seeds():
+    # 600 steps (12s at max_speed=12) allows agents spawned across 200x200 to reach the bridge
+    connected_count = 0
+    for seed in range(20):
+        eng, pre_connected, _ = _run_relay_scenario(seed=seed, steps=600)
+        assert np.all(np.isfinite(eng.state.pos))
+        if pre_connected:
+            connected_count += 1
+    assert connected_count >= 18, f"Expected >=18/20 connected seeds, got {connected_count}/20"
+
+
+def test_relay_agents_tolerate_loss_in_70pct_of_seeds():
+    # Lose 40% of agents (2 scouts + 2 relays) and verify survivor connectivity recovery
+    post_connected_count = 0
+    for seed in range(20):
+        eng, _, post_connected = _run_relay_scenario(seed=seed, steps=600, kill_after=100)
+        assert np.all(np.isfinite(eng.state.pos))
+        assert np.all(np.isfinite(eng.state.vel))
+        if post_connected:
+            post_connected_count += 1
+    assert post_connected_count >= 14, (
+        f"Expected >=14/20 post-loss connected seeds, got {post_connected_count}/20"
+    )

@@ -1,5 +1,7 @@
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 
 from bioswarm.behaviors.forces import (
     _active_mask,
@@ -83,40 +85,125 @@ def compute_relay_force(
     cfg: SimConfig,
     mask: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Position RELAY agents along bridges between separated SCOUT clusters."""
+    """Position RELAY agents along MST bridges between disconnected agent components."""
     active = _active_mask(state, mask)
     force = np.zeros((state.N, 2), dtype=np.float64)
     idx = np.flatnonzero(active)
     if idx.size == 0:
         return force
 
-    roles = state.roles if state.roles is not None else np.zeros(state.N, dtype=np.int32)
-    scout_idx = np.flatnonzero(state.alive & (roles == int(Role.SCOUT)))
-    if scout_idx.size < 2:
-        scout_idx = np.flatnonzero(state.alive)
-    if scout_idx.size == 0:
+    alive_idx = np.flatnonzero(state.alive)
+    if alive_idx.size < 2:
         return force
 
-    scout_pos = state.pos[scout_idx]
-    targets = state.targets if state.targets is not None and state.targets.shape[0] >= 2 else None
-    if targets is not None:
-        # Bridge between the two farthest active targets / scout anchors
-        c0 = targets[0]
-        c1 = targets[1]
-    else:
-        # Find two farthest scouts as bridge endpoints
-        dmat = np.linalg.norm(_displacement(scout_pos[:, None, :], scout_pos[None, :, :], cfg), axis=2)
-        a_i, b_i = np.unravel_index(int(np.argmax(dmat)), dmat.shape)
-        c0 = scout_pos[a_i]
-        c1 = scout_pos[b_i]
+    r_link = cfg.neighbors.r_interact
+    alive_pos = state.pos[alive_idx]
+    diff_all = _displacement(alive_pos[:, None, :], alive_pos[None, :, :], cfg)
+    dmat_all = np.linalg.norm(diff_all, axis=2)
+    adj_all = dmat_all <= r_link
+    n_all_comp, _ = connected_components(csr_matrix(adj_all), directed=False)
 
-    k_rel = idx.size
-    fracs = np.linspace(1.0 / (k_rel + 1), k_rel / (k_rel + 1), k_rel)
-    bridge_vec = _displacement(c0[None, :], c1[None, :], cfg)[0]
-    for r_k, a_idx in enumerate(idx):
-        anchor = c0 + fracs[r_k] * bridge_vec
-        err = _displacement(state.pos[a_idx : a_idx + 1], anchor[None, :], cfg)[0]
-        force[a_idx] = 2.0 * err - 0.8 * state.vel[a_idx]
+    if n_all_comp == 1:
+        force[idx] = -2.0 * state.vel[idx]
+        force += _separation_force(
+            state, neighbors, active, r_sep=2.0 * cfg.sim.r_collision, gain=15.0
+        )
+        force[~active] = 0.0
+        return force
+
+    alive_pos_map = {int(g): k for k, g in enumerate(alive_idx)}
+    essential: list[int] = []
+    free_relays: list[int] = []
+    for g_idx in idx:
+        k = alive_pos_map[int(g_idx)]
+        keep = np.ones(alive_idx.size, dtype=bool)
+        keep[k] = False
+        n_without, _ = connected_components(csr_matrix(adj_all[np.ix_(keep, keep)]), directed=False)
+        deg = int(np.count_nonzero(adj_all[k])) - 1
+        if deg >= 2 and n_without > n_all_comp:
+            essential.append(int(g_idx))
+        else:
+            free_relays.append(int(g_idx))
+
+    if essential:
+        ess_arr = np.asarray(essential, dtype=np.intp)
+        force[ess_arr] = -2.0 * state.vel[ess_arr]
+
+    if not free_relays:
+        force += _separation_force(
+            state, neighbors, active, r_sep=2.0 * cfg.sim.r_collision, gain=15.0
+        )
+        force[~active] = 0.0
+        return force
+
+    free_arr = np.asarray(free_relays, dtype=np.intp)
+    free_set = set(free_relays)
+    anchor_agents = np.asarray([int(g) for g in alive_idx if int(g) not in free_set], dtype=np.intp)
+    if anchor_agents.size < 2:
+        roles = state.roles if state.roles is not None else np.zeros(state.N, dtype=np.int32)
+        anchor_agents = np.flatnonzero(state.alive & (roles == int(Role.SCOUT)))
+        if anchor_agents.size == 0:
+            anchor_agents = alive_idx
+
+    anc_pos = state.pos[anchor_agents]
+    diff_a = _displacement(anc_pos[:, None, :], anc_pos[None, :, :], cfg)
+    dmat_a = np.linalg.norm(diff_a, axis=2)
+    n_comp, labels = connected_components(csr_matrix(dmat_a <= r_link), directed=False)
+
+    anchors: list[np.ndarray] = []
+    if n_comp >= 2:
+        comp_members = [np.flatnonzero(labels == c) for c in range(n_comp)]
+        rows: list[int] = []
+        cols: list[int] = []
+        data: list[float] = []
+        pair_map: dict[tuple[int, int], tuple[int, int, float]] = {}
+        for ca in range(n_comp):
+            for cb in range(ca + 1, n_comp):
+                sub = dmat_a[np.ix_(comp_members[ca], comp_members[cb])]
+                flat_i = int(np.argmin(sub))
+                ia, ib = np.unravel_index(flat_i, sub.shape)
+                u, v = int(comp_members[ca][ia]), int(comp_members[cb][ib])
+                d = float(sub[ia, ib])
+                rows.append(ca)
+                cols.append(cb)
+                data.append(max(d, 1e-6))
+                pair_map[(ca, cb)] = (u, v, d)
+
+        mst = minimum_spanning_tree(csr_matrix((data, (rows, cols)), shape=(n_comp, n_comp)))
+        coo = mst.tocoo()
+        edges: list[tuple[np.ndarray, np.ndarray, float]] = []
+        for ca, cb in zip(coo.row, coo.col, strict=True):
+            a, b = (int(ca), int(cb)) if ca < cb else (int(cb), int(ca))
+            u, v, dist_uv = pair_map[(a, b)]
+            edges.append((anc_pos[u], anc_pos[v], dist_uv))
+        edges.sort(key=lambda e: e[2], reverse=True)
+
+        k_rel = free_arr.size
+        used_edges = edges[: min(k_rel, len(edges))]
+        counts = [1] * len(used_edges)
+        for _ in range(k_rel - len(used_edges)):
+            best_e = max(
+                range(len(used_edges)),
+                key=lambda e_i: used_edges[e_i][2] / (counts[e_i] + 1),
+            )
+            counts[best_e] += 1
+
+        for (p0, p1, _), cnt in zip(used_edges, counts, strict=True):
+            vec = _displacement(p0[None, :], p1[None, :], cfg)[0]
+            for frac in np.linspace(1.0 / (cnt + 1), cnt / (cnt + 1), cnt):
+                anchors.append(p0 + frac * vec)
+    else:
+        centroid = np.mean(anc_pos, axis=0)
+        anchors = [centroid] * free_arr.size
+
+    anchor_arr = np.asarray(anchors, dtype=np.float64)
+    cost_diff = _displacement(state.pos[free_arr][:, None, :], anchor_arr[None, :, :], cfg)
+    cost = np.sum(cost_diff * cost_diff, axis=2)
+    row_ind, col_ind = linear_sum_assignment(cost)
+    for r_i, c_i in zip(row_ind, col_ind, strict=True):
+        a_idx = free_arr[r_i]
+        err = _displacement(state.pos[a_idx : a_idx + 1], anchor_arr[c_i : c_i + 1], cfg)[0]
+        force[a_idx] = 2.5 * err - 1.2 * state.vel[a_idx]
 
     force += _separation_force(state, neighbors, active, r_sep=2.0 * cfg.sim.r_collision, gain=15.0)
     force[~active] = 0.0

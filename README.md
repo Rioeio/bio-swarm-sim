@@ -73,7 +73,7 @@ flowchart LR
 
 ## Installation & Quickstart
 
-The suite currently contains <!-- BEGIN:TEST_COUNT -->101<!-- END:TEST_COUNT --> automated tests.
+The suite currently contains <!-- BEGIN:TEST_COUNT -->102<!-- END:TEST_COUNT --> automated tests.
 
 ```bash
 # 1. Install package with all extras (or use pip install -r requirements-lock.txt for exact pins)
@@ -190,7 +190,7 @@ Benchmarked after Numba JIT warmup (`tests/test_benchmarks.py`):
 ## Validity, Scope & CI
 
 - **Model Validity & Limitations:** See [`docs/VALIDITY.md`](docs/VALIDITY.md) for a breakdown of what is verified against analytical theory/published benchmarks, what remains heuristic/contested, and known modeling simplifications.
-- **Continuous Integration:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full <!-- BEGIN:TEST_COUNT -->101<!-- END:TEST_COUNT -->-test `pytest` suite and benchmark regression checks on every push and pull request to `main`.
+- **Continuous Integration:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full <!-- BEGIN:TEST_COUNT -->102<!-- END:TEST_COUNT -->-test `pytest` suite and benchmark regression checks on every push and pull request to `main`.
 - **Civilian & Academic Scope:** Strictly focused on search-and-rescue, environmental coverage, and collision-free collective navigation.
 
 ---
